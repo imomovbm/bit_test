@@ -200,6 +200,20 @@ adds up, no phase is stuck, nobody is left at a negative balance, and so on). Th
 | 3 | 44.9 | 15 | 20.5 min | 17.8 – 23.2 | rounds 997, last standing 3 | 3.9 % |
 | 4 | 59.8 | 15 | 27.6 min | 24.2 – 30.7 | rounds 1000 | 6.5 % |
 
+The number of rounds sets the length, and a round has one turn per player, so a 2-player game is shorter at the same
+round count. The lobby offers 8 / 10 / 15 / 20 / 30 / 40 rounds or "until one player is left"; the same model gives
+(400 games each, minutes):
+
+| Players | 10 rounds | 15 | 20 | 30 |
+|---|---|---|---|---|
+| 2 | – | 13.4 | 17.7 | 25.8 |
+| 3 | 13.7 | 20.6 | 27.3 | – |
+| 4 | 18.4 | 27.5 | – | – |
+
+So the default of 15 rounds lands in the 20–30 minute range for 3 and 4 players but **not for 2 players** (about
+13 minutes): two players who want a longer game pick 20 or 30 rounds in the lobby. The default is one number
+(`TD_SILKROAD_ROUNDS`) and was not made to depend on the player count.
+
 Fairness: win share by seat with identical bots is 48.3 / 51.7 % (2 players), 32.3 / 33.2 / 34.5 % (3) and
 22.5 / 28.7 / 23.2 / 25.7 % (4). Skill matters: with three opponents at 60 % accuracy, a player answering 30 / 50 / 70 /
 95 % right wins 8 / 27 / 45 / 76 % of the time (33 % is even). Against three identical cautious bots a tycoon style wins
