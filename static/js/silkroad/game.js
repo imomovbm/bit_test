@@ -171,6 +171,8 @@ export function createGame(env) {
     el.classList.remove('busy');
     el.dataset.phase = g.phase;
     el.dataset.mine = mine() ? '1' : '0';
+    el.dataset.round = String(g.round);                 // sinov uchun: ekrandagi raund/navbat (DOM) holat bilan bir lahzada yangilanadi
+    el.dataset.turn = String(g.turn);
     if (g.phase === 'over') {
       el.classList.add('over');
       reportHost.replaceChildren(renderReport({ msg, onHome: env.onHome, onAgain: env.onAgain }));

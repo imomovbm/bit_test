@@ -28,6 +28,7 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);       // masal
 fs.mkdirSync(OUT, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CLICK = { timeout: 5000 };       // haydovchi bosishlari: element topilmasa 30 s emas, 5 s kutadi, keyingi aylanishda qayta urinadi
 let checks = 0;
 function ok(cond, msg) {
   if (!cond) throw new Error(`FAIL: ${msg}`);
@@ -261,6 +262,7 @@ class Seat {
       const roll = document.querySelector('.sr-bar .sr-big');
       return {
         screen: 'game', phase: root.dataset.phase, mine: root.dataset.mine === '1',
+        round: Number(root.dataset.round), turn: Number(root.dataset.turn),
         sheet: sheet ? sheet.dataset.phase : null, purpose: sheet ? sheet.dataset.purpose || null : null,
         roll: !!roll && !roll.disabled,
       };
@@ -286,7 +288,7 @@ class Seat {
     const right = RIGHT(q.n);
     const i = q.opts.findIndex((o) => !o.gone && !o.off && (good ? o.text === right : o.text !== right));
     if (i < 0) throw new Error(`FAIL: variant topilmadi (${JSON.stringify(q)})`);
-    await this.page.click(`.sr-sheet[data-phase="question"] .sr-opt[data-i="${i}"]`);
+    await this.page.click(`.sr-sheet[data-phase="question"] .sr-opt[data-i="${i}"]`, CLICK);
     return q;
   }
 }
@@ -299,11 +301,16 @@ class Driver {
     this.policy = policy;
     this.host = host || seats[0];
     this.log = [];
+    this.stopAt = Infinity;          // shu navbat raqamidan boshlab hech narsa qilmaydi (playTo)
   }
 
-  turnNo(seat) {
-    const g = seat.g;
-    return (g.round - 1) * g.players.length + g.turn;
+  /**
+   * Navbat raqami (0 dan): oynadagi (DOM) raund va navbatdan hisoblanadi — varaq, tugma va raqam bir lahzadagi
+   * suratdan olinadi. Tarmoq kadrlari (CDP) DOM dan kechikishi mumkin: ulardan olingan raqam bilan ekrandagi
+   * amal mos kelmay, toʻxtash chegarasidan oʻtib ketardi.
+   */
+  turnNo(seat, v) {
+    return (v.round - 1) * seat.g.players.length + v.turn;
   }
 
   async rig(dice) {
@@ -319,7 +326,8 @@ class Driver {
     const v = await seat.view();
     if (v.screen !== 'game' || !seat.g) return false;
     const P = this.policy;
-    const no = this.turnNo(seat);
+    const no = this.turnNo(seat, v);
+    if (no >= this.stopAt) return false;
     if (v.sheet === 'question') {
       const q = await seat.question();
       if (!q || q.opts.every((o) => o.off || o.gone)) return false;
@@ -333,7 +341,7 @@ class Driver {
       if (P.onReveal) await P.onReveal(seat, no);
       const b = seat.page.locator('.sr-sheet[data-phase="reveal"] .btn.primary:not([disabled])');
       if (!(await b.count())) return false;
-      await b.click();
+      await b.click(CLICK);
       return true;
     }
     if (v.sheet === 'buy') {
@@ -343,10 +351,10 @@ class Driver {
       if (!(await b.count())) {
         const decline = seat.page.locator('.sr-sheet[data-phase="buy"] .sr-btns .btn.ghost:not([disabled])');
         if (!(await decline.count())) return false;
-        await decline.click();
+        await decline.click(CLICK);
         return true;
       }
-      await b.click();
+      await b.click(CLICK);
       return true;
     }
     if (v.sheet === 'rent') {
@@ -354,33 +362,33 @@ class Driver {
       const how = P.rent(seat, no);
       const b = seat.page.locator(`.sr-sheet[data-phase="rent"] .sr-btns .btn.${how === 'challenge' ? 'primary' : 'ghost'}:not([disabled])`);
       if (!(await b.count())) return false;
-      await b.click();
+      await b.click(CLICK);
       return true;
     }
     if (v.sheet === 'manage') {
       if (P.onManage) await P.onManage(seat, no);
       const up = seat.page.locator('.sr-sheet[data-phase="manage"] .sr-up .btn.primary:not([disabled])');
       if (P.upgrade(seat, no) && (await up.count())) {
-        await up.first().click();
+        await up.first().click(CLICK);
         return true;
       }
       const end = seat.page.locator('.sr-sheet[data-phase="manage"] .btn.ghost.block:not([disabled])');
       if (!(await end.count())) return false;
-      await end.click();
+      await end.click(CLICK);
       return true;
     }
     if (v.sheet === 'info') {
       if (P.onInfo) await P.onInfo(seat, no);
       const b = seat.page.locator('.sr-sheet[data-phase="info"] .btn.primary:not([disabled])');
       if (!(await b.count())) return false;
-      await b.click();
+      await b.click(CLICK);
       return true;
     }
     if (v.roll && !v.sheet) {
       const dice = P.dice(seat, no);
       if (P.onRoll) await P.onRoll(seat, no);
       if (dice) await this.rig(dice);
-      await seat.page.click('.sr-bar .sr-big');
+      await seat.page.click('.sr-bar .sr-big', CLICK);
       return true;
     }
     return false;
@@ -389,20 +397,35 @@ class Driver {
   /** Shart bajarilguncha (yoki oʻyin tugaguncha) oʻynaydi. */
   async run(until, timeout = 240000) {
     const t0 = Date.now();
+    const trace = [];                // birinchi oynadagi (raund/navbat/bosqich/qadam) oʻzgarishlari — toʻxtab qolganda tashxis uchun
+    const slow = [];                 // 3 soniyadan uzoq davom etgan qadamlar (CI da sekin oynalarni koʻrish uchun)
+    const note = () => {
+      const g = this.seats[0].g;
+      const sig = g ? `${g.round}/${g.turn}/${g.phase}/${g.step}` : '-';
+      if (!trace.length || trace[trace.length - 1].sig !== sig) trace.push({ sig, at: Math.round((Date.now() - t0) / 1000) });
+    };
     while (Date.now() - t0 < timeout) {
+      note();
       if (until()) return;
       let acted = false;
       for (const seat of this.seats) {
         if (until()) return;
+        const t1 = Date.now();
         try {
           if (await this.step(seat)) acted = true;
         } catch (e) {
           if (!/Target (page|closed)|detached|Execution context|not attached|intercepts pointer|not stable|Timeout/.test(String(e))) throw e;
         }
+        if (Date.now() - t1 > 3000) slow.push(`${Math.round((t1 - t0) / 1000)}s ${seat.login} ${Date.now() - t1}ms`);
       }
       await sleep(acted ? 140 : 260);
     }
-    throw new Error(`FAIL: oʻyin vaqtida tugamadi (${this.seats.map((s) => `${s.login}:${s.g ? `${s.g.round}/${s.g.phase}` : '-'}`).join(' ')})`);
+    // tashxis: har oynada raund/navbat/bosqich/qadam, oxirgi javoblar va hodisalar (CI da bir marta toʻxtab qolganda sababini koʻrish uchun)
+    const state = this.seats.map((s) => `${s.login}:${s.g ? `${s.g.round}/${s.g.turn}/${s.g.phase}/${s.g.step}` : '-'}`).join(' ');
+    const last = this.log.slice(-6).map((x) => `${x.no}:${x.who}:${x.purpose}:${x.good ? 'toʻgʻri' : 'xato'}`).join(', ');
+    const evs = this.seats[0].events.slice(-16).map((e) => `${e.e}${e.p !== undefined ? `#${e.p}` : ''}`).join(' ');
+    const path = trace.slice(-24).map((x) => `${x.at}s ${x.sig}`).join(' > ');
+    throw new Error(`FAIL: oʻyin vaqtida tugamadi (${state}) | oxirgi javoblar: ${last || '-'} | oxirgi hodisalar: ${evs || '-'} | sekin qadamlar: ${slow.slice(-6).join(', ') || '-'} | yoʻl: ${path}`);
   }
 }
 

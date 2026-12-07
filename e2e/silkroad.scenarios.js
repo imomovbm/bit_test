@@ -455,11 +455,14 @@ async function bankrupt(X) {
   await closeAll(seats);
 }
 // ==================================================================== 4. qayta ulanish
-/** Navbat raqami stopAt ga yetmaguncha oʻynaydi (stopAt-navbatda hech narsa bosmaydi); `until` bajarilganda qaytadi. */
+/**
+ * Navbat raqami stopAt ga yetmaguncha oʻynaydi (stopAt-navbatda hech narsa bosmaydi); `until` bajarilganda qaytadi.
+ * Chegara Driver.step ichida, oynadagi (DOM) raund/navbatga qarab tekshiriladi: tarmoq kadri DOM dan kechiksa ham
+ * stopAt-navbatning savoliga javob berib yuborilmaydi (shunda `until` oynasi oʻtib ketib, sinov toʻxtab qolardi).
+ */
 async function playTo(X, seats, policy, stopAt, until, host, timeout = 120000) {
   const driver = new X.Driver(seats, policy, host);
-  const step = driver.step.bind(driver);
-  driver.step = async (seat) => (seat.g && driver.turnNo(seat) >= stopAt ? false : step(seat));
+  driver.stopAt = stopAt;
   await driver.run(until, timeout);
   return driver;
 }

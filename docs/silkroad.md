@@ -257,6 +257,12 @@ question text only for the current question, and a dice value only after the rol
 console error and on any `Traceback` / `ERROR` in the server log. Screenshots go to `e2e/screenshots/`
 (`OUT=<dir>` to change); use `FONTCONFIG_FILE=$PWD/e2e/fonts-ci.conf` to match the CI font.
 
+The E2E driver decides what to press from the screen itself (`data-phase`, `data-mine`, `data-round`, `data-turn` on
+`.sr-game`, and the open sheet), never from the network frames it also records: a frame can reach the test process
+after the page has already moved on, and a scenario that stops at a given turn would then, on a slow machine, answer one
+turn too many. If a run stalls, the failure message lists every window's round/turn/phase/step, the last answers and
+events, the steps that took more than 3 s, and the path the game took.
+
 ## Operations
 
 - **Logs** (`testduel.silkroad`): `Silk Road ABC234 yaratildi: 2 mavzu, 3 o'yinchi, egasi #7`, and when a game ends. Nicknames,
