@@ -165,11 +165,16 @@ function audioSpy(block) {
     };
     return n;
   };
-  const start = AudioScheduledSourceNode.prototype.start;
-  AudioScheduledSourceNode.prototype.start = function startSpy(when = 0, ...rest) {
-    S.starts.push({ ctx: this.context.__id, at: when, now: this.context.currentTime, kind: this instanceof OscillatorNode ? this.type : 'noise', f: this.__f == null ? null : this.__f });
-    return start.call(this, when, ...rest);
-  };
+  // AudioBufferSourceNode (shovqin: hat, shaker, snare, clap) o'zining start() ini e'lon qiladi — uni ham alohida kuzatamiz,
+  // aks holda baraban zarblari yozilmaydi va sekin trekda (marimba) kuydagi pauza «rejalashtirish uzilishi» bo'lib ko'rinadi.
+  for (const proto of [AudioScheduledSourceNode.prototype, AudioBufferSourceNode.prototype]) {
+    if (!Object.prototype.hasOwnProperty.call(proto, 'start')) continue;
+    const start = proto.start;
+    proto.start = function startSpy(when = 0, ...rest) {
+      S.starts.push({ ctx: this.context.__id, at: when, now: this.context.currentTime, kind: this instanceof OscillatorNode ? this.type : 'noise', f: this.__f == null ? null : this.__f });
+      return start.call(this, when, ...rest);
+    };
+  }
   const lin = AudioParam.prototype.linearRampToValueAtTime;
   AudioParam.prototype.linearRampToValueAtTime = function linSpy(v, t) {
     S.ramps.push({ v, t });
