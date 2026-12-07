@@ -223,7 +223,10 @@ async def _live(tmp_path):
         await host.send_json({"t": "start", "d": {"phase": "lobby"}})
         for nick in socks:
             s = await recv_state(socks[nick], "question_active", sink[nick])
-            assert s["q"] == 0 and s["o"] == 4 and s["pe"] - s["ps"] == 5000 and 0 < s["pe"] - time.time() * 1000 <= 5000
+            assert s["q"] == 0 and s["o"] == 4 and s["pe"] - s["ps"] == 5000
+            # ps/pe — Octagon.wall_ms() butun millisekundga yaxlitlaydi (hozirdan 0,5 ms keyinga ham chiqishi mumkin), tez ulanishda
+            # kadr shu yaxlitlashdan oldin yetib keladi: chegara aynan 5000 bo'lsa, ~2 % hollarda yiqilardi (300 yurishda 6 marta)
+            assert 0 < s["pe"] - time.time() * 1000 <= 5000 + 20
         # Q0: to'g'ri javob A (0). Ali va Vali to'g'ri, Olim xato
         await socks["ali"].send_json({"t": "a", "d": {"q": 0, "o": 0}})
         assert (await recv_state(socks["ali"], "question_active", sink["ali"]))["a"] == 0
