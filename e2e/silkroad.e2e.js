@@ -71,7 +71,8 @@ async function startServer(env = {}) {
       TD_SILKROAD_COINS_MIN: '50',
       TD_SILKROAD_QTIME_MIN: '3',
       TD_SILKROAD_AFK_GRACE: '6',
-      TD_SILKROAD_REVEAL_SECS: '4',
+      TD_SILKROAD_REVEAL_SECS: '8',       // sahifani yangilash va skrinshot tekshiruvlari natija varagʻi vaqtiga sigʻishi uchun zaxira bilan
+      TD_SILKROAD_ROLL_SECS: '20',        // (haydovchi hammasini darhol bosadi, shuning uchun sinov davomiyligi oʻzgarmaydi)
       ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],

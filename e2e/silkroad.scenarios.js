@@ -470,7 +470,8 @@ async function playTo(X, seats, policy, stopAt, until, host, timeout = 120000) {
 async function reconnect(X) {
   const { ok, diceFor, STEPS, startAndWait, createRoom, sleep, browser, Seat, noJunk, noOverflow } = X;
   console.log('\n[4] Qayta ulanish: sahifani yangilash (savol, zar, qaror, natija, zindon), eng yangi ulanish yutadi, server qayta ishga tushishi, AFK (390 × 740)');
-  const code = await createRoom('charos', { players: 3, rounds: 0 });
+  // savol vaqti 40 s: «S2 ning savoli ochiq» paytida ikkinchi oyna ochiladi, skrinshot olinadi — sekin CI da 20 s yetmay qolishi mumkin
+  const code = await createRoom('charos', { players: 3, rounds: 0, q_secs: 40 });
   const seats = await openRoom(X, code, ['charos', 'alisher', 'bobur'], 390);
   const host = seats[0];
   await startAndWait(host, seats);
@@ -481,7 +482,7 @@ async function reconnect(X) {
 
   /** Sahifani yangilaydi: oʻsha oʻrin, oʻsha holat, taymer yangilanmagan, boshqalarga yangi hodisa yuborilmagan. */
   async function reloadSame(seat, label, wantView) {
-    await seat.waitFor(() => seats.every((x) => x.seq === seat.seq), `${label}: hamma oyna bir xil qadamga yetdi`, 4000);   // kechikkan kadrlar poygasi (sinov oynalari mustaqil)
+    await seat.waitFor(() => seats.every((x) => x.seq === seat.seq), `${label}: hamma oyna bir xil qadamga yetdi`, 10000);   // kechikkan kadrlar poygasi (sinov oynalari mustaqil)
     await sleep(120);
     const before = JSON.parse(JSON.stringify({ g: seat.g, end: seat.s.end, no: seat.seatNo }));
     const others = seats.filter((x) => x !== seat).map((x) => x.seq);
@@ -628,7 +629,8 @@ async function reconnect(X) {
 async function tamper(X) {
   const { ok, sleep, startAndWait, createRoom, browser, Seat, noJunk, RIGHT } = X;
   console.log('\n[5] Buzish urinishlari: navbatsiz/notoʻgʻri amallar, eskirgan seq, qalbaki maydonlar, bir vaqtdagi amallar, kuzatuvchi, tarmoq cheklovlari (390 × 740)');
-  const code = await createRoom('alisher', { players: 3, rounds: 0 });
+  // savol vaqti 60 s: birinchi savol ochiq turib, 6 ta guruhda ~42 ta buzuq xabar yuboriladi (har guruhdan keyin 1,8 s tanaffus) — bu ~16 s, 20 s ga zoʻrgʻa sigʻardi
+  const code = await createRoom('alisher', { players: 3, rounds: 0, q_secs: 60 });
   const seats = await openRoom(X, code, ['alisher', 'bobur', 'charos'], 390);
   const hostSeat = seats[0];
   await startAndWait(hostSeat, seats);
