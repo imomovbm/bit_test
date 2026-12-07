@@ -61,7 +61,13 @@ const QUESTIONS = [
   ['Python qaysi yili yaratilgan?', ['2005', '1975', '2015', '1991'], 3],
 ];
 const CORRECT = Object.fromEntries(QUESTIONS.map(([q, opts, c]) => [q, opts[c]]));
-const ALL_TEXTS = QUESTIONS.flatMap(([q, opts]) => [q, ...opts.filter((o) => o.length > 3)]);
+// Oʻquvchi ekrani va kadrlarida boʻlmasligi kerak boʻlgan savol/variant matnlari. Raqamli variantlar (yillar) bu roʻyxatga kirmaydi: ular
+// ball, vaqt belgisi kabi oddiy sonlar ichida tasodifan uchraydi (1991 ball — oshkor boʻlish emas) va CI'da vaqti-vaqti bilan soxta xato
+// bergan. Kadrlarda (JSON) ular qoʻshtirnoqli satr sifatida izlanadi: "2005" — matn, 2005 — son.
+const ALL_TEXTS = QUESTIONS.flatMap(([q, opts]) => [q, ...opts.filter((o) => o.length > 3 && !/^\d+$/.test(o))]);
+const NUM_OPTS = QUESTIONS.flatMap(([, opts]) => opts.filter((o) => /^\d{4,}$/.test(o)).map((o) => JSON.stringify(o)));
+/** Kadrlar matnida oshkor boʻlgan birinchi savol/variant matni (yoʻq boʻlsa undefined). */
+const leakedText = (blob) => [...ALL_TEXTS, ...NUM_OPTS].find((t) => blob.includes(t));
 const TOPIC_FILE = QUESTIONS.map(([q, opts, c]) => [q, ...opts.map((o, i) => (i === c ? `#${o}` : o))].join('\n====\n')).join('\n++++\n');
 const TOPIC = 'Octagon E2E';
 const LONG_TOPIC = 'Informatika va axborot texnologiyalari: algoritmlar, dasturlash asoslari, maʼlumotlar tuzilmalari va tarmoqlar';
@@ -791,7 +797,8 @@ async function createGame(page, body) {
       console.log('15) oʻquvchilarga kelgan haqiqiy xabarlar: savol/javob matni, emoji va javob oldindan yoʻq');
       for (const [p, nick] of [[vali, 'Vali'], [olim, 'Olim'], [late, 'Kechikkan'], [lateIntro, 'Kirish'], [lateRead, 'Oqish']]) {
         const blob = p.frames.join('\n');
-        ok(p.frames.length > 10 && !ALL_TEXTS.some((t) => blob.includes(t)), `${nick}: ${p.frames.length} ta xabar — savol/javob matni yoʻq`);
+        const hit = leakedText(blob);
+        ok(p.frames.length > 10 && hit === undefined, `${nick}: ${p.frames.length} ta xabar — savol/javob matni yoʻq${hit === undefined ? '' : ` (topildi: ${hit})`}`);
         ok(!AVATARS.some((a) => blob.includes(a)), `${nick}: avatarlar faqat raqam (indeks) bilan keladi`);
         const early = p.frames.map((f) => JSON.parse(f)).filter((m) => m.t === 's' && m.d.p <= 3 && m.d.res);
         ok(early.length === 0, `${nick}: toʻgʻri javob savol yopilguncha yuborilmagan`);
