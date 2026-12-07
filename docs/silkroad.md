@@ -251,8 +251,8 @@ games:
 8. **regression** — login, role menus, Duel, practice, ranking, the Games panel, the admin panel, Octagon `/play`, and the
    teacher's class results.
 
-A full run is 341 checks in about 3.5 minutes on a developer machine. On top of that, every WebSocket frame of the whole
-run is scanned (620 state frames, 291 question frames and 388 frames from before a roll in the last full run): no field with the correct answer in a question, a
+A full run is 357 checks in about 3.5 minutes on a developer machine. On top of that, every WebSocket frame of the whole
+run is scanned (622 state frames, 293 question frames and 390 frames from before a roll in the last full run): no field with the correct answer in a question, a
 question text only for the current question, and a dice value only after the roll. The run fails on any browser
 console error and on any `Traceback` / `ERROR` in the server log. Screenshots go to `e2e/screenshots/`
 (`OUT=<dir>` to change); use `FONTCONFIG_FILE=$PWD/e2e/fonts-ci.conf` to match the CI font.

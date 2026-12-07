@@ -524,7 +524,9 @@ function checkNoLeaks(frames, label) {
     }
   }
   console.log(`    (${label}: ${parsed.length} ta holat kadri, ${qFrames} ta savol kadri, ${preRoll} ta zar-oldi kadri tekshirildi)`);
-  ok(parsed.length > 50 && qFrames > 10, `${label}: yetarli kadr yigʻildi`);
+  // toʻliq yurishda koʻp kadr yigʻiladi; ONLY bilan bitta stsenariy ishlatilganda kamida bittadan (tekshiruv boʻsh oʻtib ketmasin)
+  const [minState, minQ] = ONLY.length ? [1, 1] : [51, 11];
+  ok(parsed.length >= minState && qFrames >= minQ, `${label}: yetarli kadr yigʻildi`);
   ok(!bad.extra.length, `${label}: savol obyektida faqat ruxsat etilgan maydonlar${bad.extra.length ? ` — ${bad.extra.slice(0, 3).join('; ')}` : ''}`);
   ok(!bad.key.length, `${label}: savol kadrlarida javob kaliti (correct/answer/ans…) yoʻq${bad.key.length ? ` — ${bad.key.slice(0, 3)}` : ''}`);
   ok(!bad.reveal.length, `${label}: joriy savolning javobi oldindan oshkor qilinmagan`);

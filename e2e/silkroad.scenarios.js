@@ -68,6 +68,11 @@ async function main3(X) {
   await noJunk(a.page, 'bosh sahifa');
   await noOverflow(a.page, 'bosh sahifa');
   await a.shot('main3-home-360');
+  // asosiy mavzuni aniq tanlaymiz (standart tanlov — roʻyxatdagi birinchi mavzu, u zararli matnli mavzu boʻlishi mumkin)
+  const create = a.page.locator('.sr-create');
+  await create.locator('.sr-topic', { hasText: 'Tarix E2E' }).locator('input').check();
+  for (const cb of await create.locator('.sr-topic').filter({ hasNotText: 'Tarix E2E' }).locator('input:checked').all()) await cb.uncheck();
+  ok(await create.locator('.sr-topic input:checked').count() === 1, 'yangi xona shaklida faqat «Tarix E2E» mavzusi tanlangan');
   await a.page.click('button:has-text("Xona yaratish")');
   await a.page.waitForSelector('.sr-lobby');
   const code = (await a.page.evaluate(() => location.hash)).split('/').pop();
@@ -850,11 +855,14 @@ async function escaping(X) {
   const wrong = q.opts.findIndex((o) => !o.gone && !o.off && !o.text.endsWith('toʻgʻri'));
   await P.page.click(`.sr-sheet[data-phase="question"] .sr-opt[data-i="${wrong}"]`);
   await P.waitFor(async () => (await P.view()).sheet === 'reveal', 'natija varagʻi');
-  await O.waitFor(async () => (await O.view()).sheet === 'reveal', 'natija varagʻi (boshqa oʻyinchi)');
+  await O.waitFor(async () => (await O.view()).phase === 'reveal', 'natija bosqichi (boshqa oʻyinchi)');
   const shown = await P.page.evaluate(() => document.querySelector('.sr-sheet[data-phase="reveal"]').textContent);
   ok(shown.includes('<xss-tag>matn</xss-tag>') && /toʻgʻri/.test(shown), 'natija varagʻida savol va toʻgʻri javob matn sifatida');
+  // boshqa oʻyinchida varaq yoʻq: savol va toʻgʻri javob ixcham satrda koʻrinadi
+  const strip = await O.page.evaluate(() => { const e = document.querySelector('.sr-ctx.reveal'); return e ? e.textContent : null; });
+  ok(strip !== null && strip.includes('<xss-tag>matn</xss-tag>') && /toʻgʻri/.test(strip), `boshqa oʻyinchining satrida savol va toʻgʻri javob matn sifatida (${strip === null ? 'satr yoʻq' : strip.slice(0, 50)})`);
   await clean(P, 'natija varagʻi');
-  await clean(O, 'natija varagʻi (boshqa oʻyinchi)');
+  await clean(O, 'natija satri (boshqa oʻyinchi)');
   // yakuniy hisobot: xato qilingan savol matni (P qoladi, O chiqib ketadi)
   await sleep(200);
   await wsSend(O, { t: 'leave' });
