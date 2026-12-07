@@ -221,7 +221,8 @@ SILKROAD_QTIME = _setting("TD_SILKROAD_QTIME", 20, "Savol vaqti: standart (soniy
 SILKROAD_COINS_MIN = _setting("TD_SILKROAD_COINS_MIN", 200, "Boshlang'ich tanga: eng kami", lo=1, hi=1_000_000)
 SILKROAD_COINS_MAX = _setting("TD_SILKROAD_COINS_MAX", 10_000, "Boshlang'ich tanga: eng ko'pi", lo=1, hi=1_000_000)
 SILKROAD_COINS = _setting("TD_SILKROAD_COINS", 1200, "Boshlang'ich tanga: standart", lo=1, hi=1_000_000)
-SILKROAD_ROUNDS = _setting("TD_SILKROAD_ROUNDS", 15, "O'yin uzunligi: raundlar soni (0 — oxirgi o'yinchi qolguncha)", lo=0, hi=200)
+SILKROAD_ROUNDS = _setting("TD_SILKROAD_ROUNDS", 15, "O'yin uzunligi: raundlar soni (0 — oxirgi o'yinchi qolguncha); «Avto» rejimda 3–4 o'yinchi uchun", lo=0, hi=200)
+SILKROAD_ROUNDS_2P = _setting("TD_SILKROAD_ROUNDS_2P", 25, "«Avto» rejimda 2 o'yinchi uchun raundlar soni (raundda har o'yinchiga bitta navbat — ikki kishi tezroq tugatadi)", lo=0, hi=200)
 SILKROAD_MAX_ROUNDS = _setting("TD_SILKROAD_MAX_ROUNDS", 60, "«Oxirgi o'yinchi qolguncha» rejimida qat'iy chegara (raund); undan keyin sof boylik hal qiladi", lo=1, hi=1000)
 SILKROAD_SEAT_BONUS = _setting("TD_SILKROAD_SEAT_BONUS", 25, "Keyin yuradigan o'yinchilarga boshlang'ich tanga qo'shimchasi: har bir o'rin uchun (birinchi yurish ustunligini tenglash)", lo=0, hi=10_000)
 SILKROAD_SALARY = _setting("TD_SILKROAD_SALARY", 200, "Boshlanishdan o'tganda maosh (tanga)", lo=0, hi=100_000)
@@ -302,6 +303,8 @@ def validate() -> list[str]:
          "TD_SILKROAD_COINS_MIN ≤ TD_SILKROAD_COINS ≤ TD_SILKROAD_COINS_MAX bo'lishi kerak")
     need(g["SILKROAD_ROUNDS"] <= g["SILKROAD_MAX_ROUNDS"] or g["SILKROAD_ROUNDS"] == 0,
          "TD_SILKROAD_ROUNDS ≤ TD_SILKROAD_MAX_ROUNDS bo'lishi kerak")
+    need(g["SILKROAD_ROUNDS_2P"] <= g["SILKROAD_MAX_ROUNDS"] or g["SILKROAD_ROUNDS_2P"] == 0,
+         "TD_SILKROAD_ROUNDS_2P ≤ TD_SILKROAD_MAX_ROUNDS bo'lishi kerak")
     need(g["OCTAGON_SOUND_HMM"] <= g["OCTAGON_SOUND_CHEER"],
          "TD_OCTAGON_SOUND_HMM ≤ TD_OCTAGON_SOUND_CHEER bo'lishi kerak (natija ovozi chegaralari)")
     return problems

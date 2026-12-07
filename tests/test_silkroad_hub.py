@@ -12,6 +12,7 @@ import random
 import pytest
 
 from app import config, silkroad
+from app import silkroad_settings as S
 from app import silkroad_engine as E
 from app.db import Database
 from test_octagon import FakeClock, FakeConn
@@ -124,7 +125,7 @@ def test_create_room_defaults_and_validation(env):
     room = env.room()
     s = room.settings
     assert (s["players"], s["q_secs"], s["coins"], s["rounds"], s["jail_fails"], s["jail_release"], s["public"]) == (
-        4, config.SILKROAD_QTIME, config.SILKROAD_COINS, config.SILKROAD_ROUNDS, 3, "study", True)
+        4, config.SILKROAD_QTIME, config.SILKROAD_COINS, "auto", 3, "study", True)
     assert s["topics"] == [env.topic] and room.topics == ["Mavzu"] and room.seat(room.host_id) is not None
     for bad in ({"topics": []}, {"topics": [9999]}, {"topics": [env.topic], "players": 5}, {"topics": [env.topic], "players": 1},
                 {"topics": [env.topic], "q_secs": 5}, {"topics": [env.topic], "q_secs": 61}, {"topics": [env.topic], "coins": 50},
@@ -132,6 +133,24 @@ def test_create_room_defaults_and_validation(env):
                 {"topics": [env.topic, env.topic]}, {"topics": [True]}, {}):
         with pytest.raises(silkroad.SilkRoadError):
             env.hub.create_room(env.player(f"x{random.random()}"), bad, "http://h")
+
+
+def test_auto_rounds_follow_the_players_seated_at_start_not_the_room_size(env):
+    """«auto»: 4 o'rinli xona 2 kishi bilan boshlansa ham 2 kishilik uzunlik (raundda har o'yinchiga bitta navbat)."""
+    for n, want in ((2, config.SILKROAD_ROUNDS_2P), (3, config.SILKROAD_ROUNDS), (4, config.SILKROAD_ROUNDS)):
+        room, _ = env.started(n, host=f"h{n}", guests=(f"a{n}", f"b{n}", f"c{n}"))
+        assert room.settings["players"] == 4 and room.settings["rounds"] == "auto"
+        assert room.state["settings"]["rounds"] == want
+    room, _ = env.started(2, host="fix", guests=("fix2",), rounds=15)          # qo'lda tanlangan son o'zgarmaydi
+    assert room.state["settings"]["rounds"] == 15
+    room, _ = env.started(2, host="last", guests=("last2",), rounds=0)          # «oxirgi qolguncha» ham
+    assert room.state["settings"]["rounds"] == 0
+    room = env.room("back", rounds=15)
+    env.hub.handle(env.conn(env.users["back"], room), "settings", {"rounds": "auto"}, env.users["back"])
+    assert room.settings["rounds"] == "auto"
+    assert S.limits()["autoRounds"] == {"2": config.SILKROAD_ROUNDS_2P, "3": config.SILKROAD_ROUNDS, "4": config.SILKROAD_ROUNDS}
+    with pytest.raises(S.SettingsError):
+        S.clean_room_settings({"rounds": "Auto"})
 
 
 def test_topic_with_too_few_questions_is_rejected(env):
@@ -252,7 +271,7 @@ def test_only_the_host_can_change_settings_start_and_kick(env):
     env.hub.handle(c_vali, "settings", {"rounds": 5}, vali)
     env.hub.handle(c_vali, "start", {}, vali)
     env.hub.handle(c_vali, "kick", {"id": olim["id"]}, vali)
-    assert env.errors(c_vali) == ["host", "host", "host"] and room.settings["rounds"] == 15 and room.status == "lobby"
+    assert env.errors(c_vali) == ["host", "host", "host"] and room.settings["rounds"] == "auto" and room.status == "lobby"
     env.hub.handle(c_ali, "settings", {"rounds": 5, "q_secs": 30, "players": 3, "jail_fails": 2, "jail_release": "fine", "public": False}, ali)
     assert (room.settings["rounds"], room.settings["q_secs"], room.settings["jail_fails"], room.settings["jail_release"],
             room.settings["public"]) == (5, 30, 2, "fine", False)

@@ -21,7 +21,7 @@ NUKUS, MOYNOQ, TOSHKENT, TERMIZ = 3, 1, 27, 20
 
 def settings(**over):
     """Sinov sozlamalari: config standartlari, lekin o'rin bo'yicha qo'shimcha tanga yo'q (hamma bir xil boshlaydi)."""
-    s = S.engine_settings({**S.room_defaults(), "topics": [1]})
+    s = S.engine_settings({**S.room_defaults(), "topics": [1]}, 3)
     s["seat_bonus"] = 0
     s.update(over)
     return s

@@ -577,7 +577,7 @@ class SilkRoadHub:
         if len(bank) < MIN_QUESTIONS:
             raise SilkRoadError("topics")
         players = [{"id": s.uid, "nick": s.login, "av": s.av} for s in room.seats]
-        state, ev = E.new_game(players, bank, S.engine_settings(room.settings), self.rng)
+        state, ev = E.new_game(players, bank, S.engine_settings(room.settings, len(players)), self.rng)
         room.state, room.bank, room.status = state, bank, "playing"
         room.seat_of = {p["id"]: i for i, p in enumerate(state["players"])}
         room.started_ms = self.wall_ms()

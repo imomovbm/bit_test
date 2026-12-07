@@ -44,7 +44,7 @@ process.stdout.write(JSON.stringify(out));
 
 
 def random_state(rng: random.Random):
-    s, _ = E.new_game([{"id": 10 + i, "nick": f"p{i}", "av": i} for i in range(3)], BANK, S.engine_settings({**S.room_defaults(), "topics": [1]}), rng)
+    s, _ = E.new_game([{"id": 10 + i, "nick": f"p{i}", "av": i} for i in range(3)], BANK, S.engine_settings({**S.room_defaults(), "topics": [1]}, 3), rng)
     mode = rng.choice(["sparse", "dense", "regions", "stations"])
     for i in D.PROPERTIES:
         chance = {"sparse": 0.25, "dense": 0.85, "regions": 0.6, "stations": 0.6}[mode]

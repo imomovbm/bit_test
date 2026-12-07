@@ -145,7 +145,7 @@ def play_game(seed: int, bots: list[Bot], settings: dict | None = None, bank: li
               max_actions: int = 6000) -> Played:
     """Bitta o'yinni oxirigacha o'ynaydi (urug' bo'yicha qayta o'ynaladi). Bot indeksi — o'yinchi id."""
     rng = random.Random(seed)
-    st = settings or sim_settings()
+    st = settings or sim_settings(players=len(bots))
     s, ev = E.new_game([{"id": i, "nick": f"bot{i}", "av": i} for i in range(len(bots))], bank or make_bank(), st, rng)
     totals = [p["coins"] for p in s["players"]]       # o'rin (seat) bo'yicha; check_state hodisalardan yig'adi
     actions = 0
@@ -177,8 +177,8 @@ def _human_seconds(s: dict, action: dict) -> float:
     return TIME_MODEL.get(action["type"], 3.0)
 
 
-def sim_settings(**over) -> dict:
-    """Dvigatel sozlamalari (config standartlari) + o'zgartirishlar."""
-    st = S.engine_settings({**S.room_defaults(), "topics": [1]})
+def sim_settings(players: int = S.MAX_PLAYERS, **over) -> dict:
+    """Dvigatel sozlamalari (config standartlari, «auto» raundlar `players` kishi uchun) + o'zgartirishlar."""
+    st = S.engine_settings({**S.room_defaults(), "topics": [1]}, players)
     st.update(over)
     return st

@@ -4,7 +4,14 @@ import { AVATARS, avatarEmoji } from '../octagon/common.js';
 import { T } from './text.js';
 import { formatCode } from './rules.js';
 
-const ROUND_CHOICES = [8, 10, 15, 20, 30, 40];
+const ROUND_CHOICES = [8, 10, 15, 20, 25, 30, 40];
+const AUTO = 'auto';   // oʻyin uzunligi oʻyin boshlanganda oʻtirganlar soniga qarab (server: silkroad_settings.auto_rounds)
+
+/** Oʻyin uzunligi matni: «auto», 0 (oxirgi qolguncha) yoki raundlar soni. autoRounds — limits.autoRounds ({"2": 25, "3": 15, …}). */
+function roundsText(rounds, autoRounds) {
+  if (rounds === AUTO) return autoRounds ? T.roundsAutoN(autoRounds['2'], autoRounds['4']) : T.roundsAuto;
+  return rounds ? T.roundsN(rounds) : T.roundsLast;
+}
 
 let uid = 0;
 const nextId = (p) => `${p}${++uid}`;
@@ -14,7 +21,7 @@ function field(label, control, hint, id) {
 }
 
 /**
- * Xona sozlamalari shakli. limits — serverdan ({players, qSecs, coins, maxRounds, topicsMax, jailFails, defaults});
+ * Xona sozlamalari shakli. limits — serverdan ({players, qSecs, coins, maxRounds, topicsMax, jailFails, defaults, autoRounds});
  * topics — [{id, name, questionCount}]; values — joriy qiymatlar; onChange(kalit, qiymat, hammasi).
  * Qaytaradi {el, get(), set(values)}: set — DOM ni qayta qurmasdan qiymatlarni yangilaydi (kutish xonasida server yangilanishi).
  */
@@ -96,7 +103,7 @@ export function settingsForm({ limits, topics, minQuestions, values, onChange })
     for (const [value, label] of options) el.append(h('option', { value: String(value) }, label));
     el.addEventListener('change', () => {
       const raw = el.value;
-      cur[key] = key === 'jail_release' ? raw : Number(raw);
+      cur[key] = key === 'jail_release' || raw === AUTO ? raw : Number(raw);
       emit(key);
     });
     return el;
@@ -104,7 +111,7 @@ export function settingsForm({ limits, topics, minQuestions, values, onChange })
   const roundsId = nextId('sr-s');
   const roundOptions = () => {
     const list = [0, ...new Set([...ROUND_CHOICES, cur.rounds].filter((n) => n > 0 && n <= limits.maxRounds))].sort((a, b) => a - b);
-    return list.map((n) => [n, n === 0 ? T.roundsLast : T.roundsN(n)]);
+    return [AUTO, ...list].map((n) => [n, roundsText(n, limits.autoRounds)]);
   };
   const rounds = select('rounds', roundOptions(), roundsId);
   const jfId = nextId('sr-s');
@@ -121,7 +128,7 @@ export function settingsForm({ limits, topics, minQuestions, values, onChange })
     paintPlayers();
     qSecs.paint();
     coins.paint();
-    if (![...rounds.options].some((o) => Number(o.value) === cur.rounds)) rounds.replaceChildren(...roundOptions().map(([v, l]) => h('option', { value: String(v) }, l)));
+    if (![...rounds.options].some((o) => o.value === String(cur.rounds))) rounds.replaceChildren(...roundOptions().map(([v, l]) => h('option', { value: String(v) }, l)));
     rounds.value = String(cur.rounds);
     jailFails.value = String(cur.jail_fails);
     jailRelease.value = cur.jail_release;
@@ -152,14 +159,14 @@ export function settingsForm({ limits, topics, minQuestions, values, onChange })
 }
 
 /** Oʻqish uchun xulosa (ega boʻlmagan oʻyinchilar kutish xonasida koʻradi). */
-export function settingsSummary(settings, topicNames) {
+export function settingsSummary(settings, topicNames, autoRounds) {
   const row = (k, v) => h('div.sr-sum-row', h('dt', k), h('dd', v));
   return h('dl.sr-sum',
     row(T.topicsLabel, topicNames.join(', ') || T.none),
     row(T.playersLabel, String(settings.players)),
     row(T.qSecsLabel, T.secondsShort(settings.q_secs)),
     row(T.coinsLabel, String(settings.coins)),
-    row(T.roundsLabel, settings.rounds ? T.roundsN(settings.rounds) : T.roundsLast),
+    row(T.roundsLabel, roundsText(settings.rounds, autoRounds)),
     row(T.jailFailsLabel, String(settings.jail_fails)),
     row(T.jailReleaseLabel, settings.jail_release === 'fine' ? T.jailFine : T.jailStudy));
 }
@@ -294,7 +301,7 @@ export function createLobby(env) {
         if (!dirty && !dragging) form.set(msg.settings);   // server qiymatlari (ega tahrirlamayotgan boʻlsa)
       }
     } else {
-      settingsBox.replaceChildren(settingsSummary(msg.settings, msg.topics));
+      settingsBox.replaceChildren(settingsSummary(msg.settings, msg.topics, env.info.limits && env.info.limits.autoRounds));
     }
   }
 
