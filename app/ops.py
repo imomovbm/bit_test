@@ -136,7 +136,7 @@ async def client_error(request: web.Request) -> web.Response:
 
 
 def register_gauges(app: web.Application) -> None:
-    from .keys import HUB, OCTAGON, SOCKETS
+    from .keys import HUB, OCTAGON, SILKROAD, SOCKETS
 
     octagon = app[OCTAGON]
     METRICS.gauge("octagon_games", lambda: len(octagon.games))
@@ -145,6 +145,10 @@ def register_gauges(app: web.Application) -> None:
     METRICS.gauge("octagon_players_connected",
                   lambda: sum(1 for g in octagon.games.values() for p in g.players.values() if p.conn is not None))
     METRICS.gauge("octagon_sockets", lambda: octagon.socket_total)
+    silkroad = app[SILKROAD]
+    METRICS.gauge("silkroad_rooms", lambda: silkroad.stats()["rooms"])
+    METRICS.gauge("silkroad_rooms_playing", lambda: silkroad.stats()["playing"])
+    METRICS.gauge("silkroad_players_connected", lambda: silkroad.stats()["connected"])
     METRICS.gauge("ws_open", lambda: len(app[SOCKETS]))
     hub = app[HUB]
     METRICS.gauge("duels_active", lambda: len(hub.duels))

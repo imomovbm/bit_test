@@ -205,6 +205,51 @@ OCTAGON_SWEEP_EVERY = _setting("TD_OCTAGON_SWEEP_EVERY", 60.0, "Eskirgan o'yinla
 OCTAGON_RESTORE_MAX_AGE = _setting("TD_OCTAGON_RESTORE_MAX_AGE", 600.0,
                                    "Qayta ishga tushishda saqlangan o'yinlar tiklanadi, agar shundan yangi bo'lsa (soniya; 0 — tiklanmaydi)", lo=0, hi=86_400)
 
+# ---- Silk Road / Ipak Yo'li (o'quv taxta o'yini, 2–4 o'yinchi; docs/silkroad.md) ----
+SILKROAD_NAME = _setting("TD_SILKROAD_NAME", "Silk Road", "O'yin nomi (inglizcha, hujjatlar va jurnal uchun)")
+SILKROAD_NAME_UZ = _setting("TD_SILKROAD_NAME_UZ", "Ipak Yoʻli", "O'yin nomi (ilovada ko'rinadigan, o'zbekcha)")
+SILKROAD_MAX_ROOMS = _setting("TD_SILKROAD_MAX_ROOMS", 300, "Serverdagi jami Silk Road xonalari", lo=1, hi=100_000)
+SILKROAD_MAX_ROOMS_PER_USER = _setting("TD_SILKROAD_MAX_ROOMS_PER_USER", 2, "Bitta foydalanuvchining tugallanmagan xonalari", lo=1, hi=50)
+SILKROAD_LOBBY_TTL = _setting("TD_SILKROAD_LOBBY_TTL", 1800.0, "Kutish xonasi faolsiz tursa yopiladi (soniya)", lo=60, hi=86_400)
+SILKROAD_PLAY_TTL = _setting("TD_SILKROAD_PLAY_TTL", 7200.0, "Boshlangan o'yin faolsiz (hech kim harakat qilmasa) yopiladi (soniya)", lo=300, hi=7 * 86_400)
+SILKROAD_ENDED_KEEP = _setting("TD_SILKROAD_ENDED_KEEP", 1800.0, "Tugagan xona hisobot ko'rish uchun saqlanadi (soniya)", lo=0, hi=86_400)
+SILKROAD_TOPICS_MAX = _setting("TD_SILKROAD_TOPICS_MAX", 5, "Bitta xonada eng ko'pi bilan nechta mavzu", lo=1, hi=20)
+SILKROAD_BANK_MAX = _setting("TD_SILKROAD_BANK_MAX", 200, "O'yin uchun savollar havzasi: ko'p bo'lsa tasodifiy shuncha tanlanadi (xotira va saqlash hajmi)", lo=8, hi=5000)
+SILKROAD_QTIME_MIN = _setting("TD_SILKROAD_QTIME_MIN", 10, "Savol vaqti: eng kami (soniya)", lo=3, hi=600)
+SILKROAD_QTIME_MAX = _setting("TD_SILKROAD_QTIME_MAX", 60, "Savol vaqti: eng ko'pi (soniya)", lo=3, hi=600)
+SILKROAD_QTIME = _setting("TD_SILKROAD_QTIME", 20, "Savol vaqti: standart (soniya)", lo=3, hi=600)
+SILKROAD_COINS_MIN = _setting("TD_SILKROAD_COINS_MIN", 200, "Boshlang'ich tanga: eng kami", lo=1, hi=1_000_000)
+SILKROAD_COINS_MAX = _setting("TD_SILKROAD_COINS_MAX", 10_000, "Boshlang'ich tanga: eng ko'pi", lo=1, hi=1_000_000)
+SILKROAD_COINS = _setting("TD_SILKROAD_COINS", 1200, "Boshlang'ich tanga: standart", lo=1, hi=1_000_000)
+SILKROAD_ROUNDS = _setting("TD_SILKROAD_ROUNDS", 15, "O'yin uzunligi: raundlar soni (0 — oxirgi o'yinchi qolguncha)", lo=0, hi=200)
+SILKROAD_MAX_ROUNDS = _setting("TD_SILKROAD_MAX_ROUNDS", 60, "«Oxirgi o'yinchi qolguncha» rejimida qat'iy chegara (raund); undan keyin sof boylik hal qiladi", lo=1, hi=1000)
+SILKROAD_SEAT_BONUS = _setting("TD_SILKROAD_SEAT_BONUS", 25, "Keyin yuradigan o'yinchilarga boshlang'ich tanga qo'shimchasi: har bir o'rin uchun (birinchi yurish ustunligini tenglash)", lo=0, hi=10_000)
+SILKROAD_SALARY = _setting("TD_SILKROAD_SALARY", 200, "Boshlanishdan o'tganda maosh (tanga)", lo=0, hi=100_000)
+SILKROAD_STREAK_STEP = _setting("TD_SILKROAD_STREAK_STEP", 5, "To'g'ri javoblar ketma-ketligi: har bir qo'shimcha javob uchun bonus (tanga)", lo=0, hi=10_000)
+SILKROAD_STREAK_CAP = _setting("TD_SILKROAD_STREAK_CAP", 25, "Ketma-ketlik bonusining chegarasi (tanga)", lo=0, hi=100_000)
+SILKROAD_MERCY_AFTER = _setting("TD_SILKROAD_MERCY_AFTER", 2, "Shuncha ketma-ket xatodan keyin savol 50/50 bo'ladi", lo=1, hi=20)
+SILKROAD_HINTS = _setting("TD_SILKROAD_HINTS", 1, "Har bir o'yinchiga o'yin davomida 50/50 maslahatlar soni", lo=0, hi=20)
+SILKROAD_JAIL_FAILS = _setting("TD_SILKROAD_JAIL_FAILS", 3, "Zindon: shuncha xato urinishdan keyin avtomatik ozod (to'g'ri javoblar ko'rsatiladi)", lo=1, hi=10)
+SILKROAD_JAIL_RELEASE = _setting("TD_SILKROAD_JAIL_RELEASE", "study", "Zindondan avtomatik chiqish: study (faqat o'quv lahzasi) yoki fine (jarima ham olinadi)",
+                                 choices=("study", "fine"))
+SILKROAD_JAIL_FINE = _setting("TD_SILKROAD_JAIL_FINE", 100, "Zindon jarimasi (tanga; faqat jail_release=fine va tanga yetsa)", lo=0, hi=100_000)
+SILKROAD_SELL_RATIO = _setting("TD_SILKROAD_SELL_RATIO", 0.5, "To'lovga yetmasa yaxshilashlar bankka shu ulushda sotiladi", lo=0.0, hi=1.0)
+SILKROAD_UPGRADES_PER_TURN = _setting("TD_SILKROAD_UPGRADES_PER_TURN", 1, "Bir navbatda yaxshilash urinishlari", lo=0, hi=5)
+SILKROAD_DECISION_SECS = _setting("TD_SILKROAD_DECISION_SECS", 15, "Sotib olish va ijara qarori uchun vaqt (soniya; tugasa — sotib olinmaydi / to'liq to'lanadi)", lo=3, hi=300)
+SILKROAD_REVEAL_SECS = _setting("TD_SILKROAD_REVEAL_SECS", 6, "Xato javobdan keyin to'g'ri javobni ko'rsatish vaqti (soniya)", lo=1, hi=60)
+SILKROAD_STUDY_SECS = _setting("TD_SILKROAD_STUDY_SECS", 12, "Zindondan chiqishdagi o'quv lahzasi — 3 ta to'g'ri javob (soniya)", lo=1, hi=120)
+SILKROAD_ROLL_SECS = _setting("TD_SILKROAD_ROLL_SECS", 8, "To'g'ri javobdan keyin zar tashlash kutiladi, so'ng avtomatik tashlanadi (soniya)", lo=1, hi=120)
+SILKROAD_MANAGE_SECS = _setting("TD_SILKROAD_MANAGE_SECS", 10, "Navbat oxirida yaxshilash qarori uchun vaqt (soniya)", lo=1, hi=120)
+SILKROAD_INFO_SECS = _setting("TD_SILKROAD_INFO_SECS", 4, "Omad/fakt kartasini ko'rsatish vaqti (soniya)", lo=1, hi=60)
+SILKROAD_AFK_GRACE = _setting("TD_SILKROAD_AFK_GRACE", 60.0, "Aloqasi uzilgan o'yinchi qaytishi uchun vaqt; undan keyin navbatlari o'tkaziladi (soniya)", lo=0, hi=3600)
+SILKROAD_AFK_LEAVE = _setting("TD_SILKROAD_AFK_LEAVE", 3, "Shuncha ketma-ket navbatda hech narsa qilmagan o'yinchi o'yindan chiqadi (mulki bankka qaytadi)", lo=1, hi=20)
+SILKROAD_FAIL_LIMIT = _setting("TD_SILKROAD_FAIL_LIMIT", 20, "Noto'g'ri xona kodi urinishlari: IP bo'yicha", lo=1, hi=100_000)
+SILKROAD_FAIL_WINDOW = _setting("TD_SILKROAD_FAIL_WINDOW", 300.0, "… shuncha soniyada", lo=1, hi=86_400)
+SILKROAD_CREATE_LIMIT = _setting("TD_SILKROAD_CREATE_LIMIT", 10, "Xona yaratish: foydalanuvchiga 10 daqiqada", lo=1, hi=10_000)
+SILKROAD_TEST_HOOKS = _setting("TD_SILKROAD_TEST_HOOKS", False, "FAQAT SINOV: xona egasiga zarni belgilash (brauzer E2E). Ishlab chiqarishda yoqmang!")
+WS_SILKROAD_MAX_MESSAGE = _setting("TD_WS_SILKROAD_MAX_MESSAGE", 2048, "/ws/silkroad: bitta xabarning eng katta hajmi (bayt)", lo=256, hi=1_048_576)
+WS_SILKROAD_FLOOD_LIMIT = _setting("TD_WS_SILKROAD_FLOOD_LIMIT", 40, "/ws/silkroad: 10 soniyada eng ko'p xabar", lo=5, hi=10_000)
+
 # ---- WebSocket ----
 WS_OCTAGON_MAX_MESSAGE = _setting("TD_WS_OCTAGON_MAX_MESSAGE", 4096, "/ws/octagon: bitta xabarning eng katta hajmi (bayt)", lo=256, hi=1_048_576)
 WS_OCTAGON_FLOOD_LIMIT = _setting("TD_WS_OCTAGON_FLOOD_LIMIT", 60, "/ws/octagon: 10 soniyada eng ko'p xabar", lo=5, hi=10_000)
@@ -251,6 +296,12 @@ def validate() -> list[str]:
          "TD_OCTAGON_HOST_FLUSH ≤ TD_OCTAGON_HOST_FLUSH_BIG bo'lishi kerak")
     need(g["OCTAGON_MAX_GAMES_PER_TEACHER"] <= g["OCTAGON_MAX_GAMES"],
          "TD_OCTAGON_MAX_GAMES_PER_TEACHER ≤ TD_OCTAGON_MAX_GAMES bo'lishi kerak")
+    need(g["SILKROAD_QTIME_MIN"] <= g["SILKROAD_QTIME"] <= g["SILKROAD_QTIME_MAX"],
+         "TD_SILKROAD_QTIME_MIN ≤ TD_SILKROAD_QTIME ≤ TD_SILKROAD_QTIME_MAX bo'lishi kerak")
+    need(g["SILKROAD_COINS_MIN"] <= g["SILKROAD_COINS"] <= g["SILKROAD_COINS_MAX"],
+         "TD_SILKROAD_COINS_MIN ≤ TD_SILKROAD_COINS ≤ TD_SILKROAD_COINS_MAX bo'lishi kerak")
+    need(g["SILKROAD_ROUNDS"] <= g["SILKROAD_MAX_ROUNDS"] or g["SILKROAD_ROUNDS"] == 0,
+         "TD_SILKROAD_ROUNDS ≤ TD_SILKROAD_MAX_ROUNDS bo'lishi kerak")
     need(g["OCTAGON_SOUND_HMM"] <= g["OCTAGON_SOUND_CHEER"],
          "TD_OCTAGON_SOUND_HMM ≤ TD_OCTAGON_SOUND_CHEER bo'lishi kerak (natija ovozi chegaralari)")
     return problems

@@ -44,6 +44,12 @@ database. Octagon games live in memory and are saved to disk when the process st
 Duels in progress are not saved; their players see "server stopped". Balloon Pop games are stored in the database
 and survive.
 
+**Silk Road rooms** are stored in the database (`silkroad_rooms`): a snapshot is written at the start of every turn
+and when the process stops. The new process restores the rooms and resumes each game at the start of the turn that was
+running (the players see the "restarting" banner, then the same turn's question again). Rooms older than
+`TD_SILKROAD_PLAY_TTL` / `TD_SILKROAD_LOBBY_TTL` without activity are closed. After a crash or SIGKILL the last
+turn-start snapshot is what survives, so at most one turn is replayed. Details: [silkroad.md](silkroad.md#operations).
+
 The restart relies on the old process stopping before the new one starts. That is how Railway handles a service
 with a volume. With overlapping (zero-downtime) deploys, the new process would start before the file is written and
 the games would be lost. Don't use overlapping deploys for this app.
@@ -75,7 +81,8 @@ URLs (the access log is off). Players and teachers appear as ids and PINs. A tes
 | Logger | Typical lines |
 |---|---|
 | `testduel.octagon` | `Octagon 482913 yaratildi: mavzu #12, 10 savol, 20 s, o'qituvchi #7` · `… yakunlandi: 28 o'yinchi, 10 savol o'ynaldi` · `… yopildi (closed/expired)` · `N ta o'yin tiklandi` |
-| `testduel.errors` | `kind: message` with `kind` = `http` (with the route pattern), `octagon_ws`, `octagon_timer`, `octagon_sweep`, `octagon_restore`, `duel`, `duel_ws`, `loop`, `shutdown`, `health`, `client` (browser) |
+| `testduel.silkroad` | `Silk Road ABC234 yaratildi: 2 mavzu, 3 o'yinchi, egasi #7` · game finished · `… yopildi (closed/expired)` · rooms restored |
+| `testduel.errors` | `kind: message` with `kind` = `http` (with the route pattern), `octagon_ws`, `octagon_timer`, `octagon_sweep`, `octagon_restore`, `silkroad_ws`, `duel`, `duel_ws`, `loop`, `shutdown`, `health`, `client` (browser) |
 | `testduel` / `testduel.api` | Startup, admin actions (by user id), topic changes |
 
 Every `testduel.errors` line also increments `errors_total{kind=…}` and, if `TD_ERROR_WEBHOOK` is set, is POSTed
@@ -94,6 +101,8 @@ Slack/Discord-style webhooks.
 |---|---|---|
 | `testduel_octagon_games`, `_games_running`, `_players`, `_players_connected` | Current load | — (watch the trend) |
 | `testduel_octagon_sockets`, `testduel_ws_open` | Open connections | > 80 % of `TD_OCTAGON_MAX_SOCKETS` |
+| `testduel_silkroad_rooms`, `_rooms_playing`, `_players_connected` | Silk Road load | `_rooms` near `TD_SILKROAD_MAX_ROOMS` |
+| `testduel_latency_ms{metric="silkroad_handle_ms",quantile="0.95"}` | Time to handle one Silk Road message | > 20 ms |
 | `testduel_errors_total{kind}` | Unexpected errors | Any increase of `http`, `octagon_*`, `loop`; a spike in `client` |
 | `testduel_latency_ms{metric="http_api_ms",quantile="0.95"}` | API p95, last 5 min | > 200 ms |
 | `testduel_latency_ms{metric="octagon_handle_ms",quantile="0.95"}` | Time to handle one game message | > 20 ms |
@@ -129,6 +138,13 @@ Raise the relevant one and restart; the games are kept. If many classes share on
 `testduel_ws_in_total{t="check"}`. Legitimate classes keep working because their students type the right PIN. If it
 persists, block the source at the proxy or CDN.
 
+**Silk Road: "too many attempts" / "too many rooms".** Wrong room codes are limited per IP (`TD_SILKROAD_FAIL_LIMIT` per
+`TD_SILKROAD_FAIL_WINDOW`), room creation per user (`TD_SILKROAD_CREATE_LIMIT` per 10 min, at most
+`TD_SILKROAD_MAX_ROOMS_PER_USER` unfinished rooms) and rooms per server (`TD_SILKROAD_MAX_ROOMS`). A connection that sends
+more than `TD_WS_SILKROAD_FLOOD_LIMIT` messages in 10 s is closed (code 4008) and its page reconnects by itself. Raise the
+relevant setting and restart; rooms are kept. **`TD_SILKROAD_TEST_HOOKS` must stay off in production** (it lets a room
+host choose the dice); `python run.py --check-config` prints its value.
+
 **Slow or high CPU.**
 
 1. Check `octagon_broadcast_ms` and `octagon_handle_ms` p95 and `octagon_players_connected`.
@@ -163,7 +179,9 @@ persists, block the source at the proxy or CDN.
   - topics and questions;
   - duel results;
   - practice summaries (totals, no per-answer log);
-  - Balloon Pop games.
+  - Balloon Pop games;
+  - Silk Road: running rooms (snapshots) and, per finished game, numbers and question ids only (no answers,
+    no nicknames).
 - Octagon stores nothing per answer. Its results live in memory until the game is closed or expires
   (`TD_OCTAGON_TTL`).
 

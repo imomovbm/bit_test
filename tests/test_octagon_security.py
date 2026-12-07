@@ -449,3 +449,18 @@ def test_pin_parameters_validated_and_no_open_redirect(tmp_path):
                 assert (await call(w.a, "GET", f"/api/octagon/games/{pin}"))[0] == 404, pin
 
     asyncio.run(body())
+
+
+def test_non_string_message_types_do_not_crash_the_octagon_socket(tmp_path):
+    """Silk Road simulyatsiyasi/tamper testida topilgan: xabar turi ro'yxat yoki lug'at bo'lsa (`{"t": ["join"]}`), ko'rsatkich
+    jadvali (frozenset) TypeError berib, ulanishni 1002 bilan uzar va serverda ushlanmagan xato qoldirar edi."""
+    async def body():
+        async with world(tmp_path) as w:
+            ws = await w.guest.ws_connect("/ws/octagon")
+            for bad in (["join"], {"a": 1}, 5, None, True, [[]]):
+                await ws.send_json({"t": bad, "d": {}})
+            await ws.send_json({"t": "ping", "d": {}})
+            assert await recv(ws, "pong") == {}                      # ulanish tirik, tartibli javob beradi
+            assert not ws.closed
+
+    asyncio.run(body())

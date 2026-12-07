@@ -12,6 +12,8 @@ Foydalanuvchilar o'rtasida test bo'yicha bellashuv (duel) va mustaqil mashq qili
     (WebSocket). Bir vaqtda bosgan ikki kishidan faqat bittasi duelga kiradi.
   - **Mavzular katalogi** — «Qizg'in / Bugun / Hafta / Oy / Hammasi» bo'yicha reyting, qidiruv, cheksiz aylantirish
     (minglab mavzu bo'lsa ham hammasi birdaniga yuklanmaydi). Batafsil: [docs/scaling.md](docs/scaling.md).
+- **Ipak Yo'li (Silk Road)** — 2–4 o'yinchi, har kim o'z qurilmasida o'ynaydigan o'quv stol o'yini: zar tashlash uchun
+  savolga to'g'ri javob berasiz, zindondan chiqish uchun ham savolga javob berasiz (pastda batafsil).
 - **Taklif havolasi** — onlayn bo'lmagan do'stni duelga havola orqali chaqirish.
 - **Mashq rejimi** — vaqt cheklovisiz 10 / 30 / 50 yoki barcha savollar.
 - **O'yinlar paneli** (faqat o'qituvchilar va administratorlar uchun):
@@ -198,6 +200,29 @@ O'yin boshida tanlanadi: mavzu, ikki jamoaning nomi va rangi (8 ta rang), har bi
   `1–4` yoki `A–D` — javob, `Probel`/`Enter` — zar tashlash va davom etish.
 - Oxirgi o'yinlar tarixi va «Qayta o'ynash» (xuddi shu sozlamalar bilan yangi o'yin).
 
+## Ipak Yo'li (Silk Road) — o'quv stol o'yini
+
+O'zbekiston xaritasi atrofidagi 28 katakli yo'l. Har bir navbat **savoldan** boshlanadi: to'g'ri javob bersangiz — zar
+tashlaysiz va yurasiz; xato yoki vaqt tugasa — zar yo'q, to'g'ri javob ko'rsatiladi (xato javob hech qachon tanga
+olmaydi). Zindonga tushsangiz, undan ham faqat savolga javob berib chiqasiz (3 ta xato urinishdan keyin to'g'ri
+javoblarni o'qib, o'zi ozod bo'ladi). Savollar sizning mavzularingizdan: Duel, Mashq va Octagon dagi banklar.
+
+- **Xona**: istalgan foydalanuvchi yaratadi; qolganlar 6 belgili kod, havola, QR yoki ochiq xonalar ro'yxati orqali
+  qo'shiladi (2–4 o'yinchi). Egasi mavzular, o'yinchilar soni, savol vaqti (10–60 s), boshlang'ich tanga, o'yin
+  uzunligi (15 raund yoki oxirgi o'yinchi qolguncha) va zindon qoidasini tanlaydi.
+- **Iqtisod**: maosh, sotib olish, ijara (ijara savoli to'g'ri javob bilan ijarani yarmiga tushiradi), 3 darajali
+  yaxshilash (faqat to'g'ri javob + tanga bilan), hudud to'liq bo'lsa ×2, bekatlar, bankrotlik. Savdolashish va garov
+  v1 da yo'q (qo'shish joyi hujjatda).
+- **G'olib** — sof boylik eng yuqori (teng bo'lsa: ko'proq to'g'ri, kamroq xato javob); oxirida har bir o'yinchiga
+  **o'quv hisoboti** (aniqlik, xato qilingan savollar va to'g'ri javoblar).
+- **Server hakam**: savol tartibi, zar (CSPRNG) va to'g'ri javob serverda; mijozga javob, kelgan savollar va zar oldindan
+  yuborilmaydi. Aloqa uzilsa o'sha o'ringa qaytiladi, uzoq turgan o'yinchi o'tkazib yuboriladi va keyin chiqariladi.
+- Telefon birinchi (360 px dan), taxta — inline SVG (rasm va kutubxona yo'q), harakatni kamaytirish sozlamasi
+  hisobga olinadi, ovoz yo'q. O'yin marshruti kerak bo'lganda yuklanadi (gzip ≈ 63 KB, chegara 150 KB).
+
+Qoidalar, protokol, taxtani o'zgartirish (katak, hudud, karta qo'shish), muvozanat natijalari (1000+ bot o'yini) va
+testlar: [docs/silkroad.md](docs/silkroad.md). Sozlamalar — pastdagi jadvalda (`TD_SILKROAD_*`).
+
 ## Boshqaruv paneli
 
 Menyudagi **Boshqaruv** bo'limi faqat administratorlarga ko'rinadi (server ham barcha amallarni tekshiradi).
@@ -363,9 +388,52 @@ ko'rish (maxfiylari yashiriladi): `python run.py --check-config`.
 | `TD_OCTAGON_TTL` | `7200` | Faolsiz o'yin xotiradan o'chiriladi (soniya) |
 | `TD_OCTAGON_SWEEP_EVERY` | `60` | Eskirgan o'yinlarni tozalash oralig'i (soniya) |
 | `TD_OCTAGON_RESTORE_MAX_AGE` | `600` | Qayta ishga tushishda saqlangan o'yinlar tiklanadi, agar shundan yangi bo'lsa (soniya; 0 — tiklanmaydi) |
+| **Silk Road (Ipak Yo'li)** | | |
+| `TD_SILKROAD_NAME` | `Silk Road` | O'yin nomi (inglizcha, hujjatlar va jurnal uchun) |
+| `TD_SILKROAD_NAME_UZ` | `Ipak Yoʻli` | O'yin nomi (ilovada ko'rinadigan, o'zbekcha) |
+| `TD_SILKROAD_MAX_ROOMS` | `300` | Serverdagi jami Silk Road xonalari |
+| `TD_SILKROAD_MAX_ROOMS_PER_USER` | `2` | Bitta foydalanuvchining tugallanmagan xonalari |
+| `TD_SILKROAD_LOBBY_TTL` | `1800.0` | Kutish xonasi faolsiz tursa yopiladi (soniya) |
+| `TD_SILKROAD_PLAY_TTL` | `7200.0` | Boshlangan o'yin faolsiz (hech kim harakat qilmasa) yopiladi (soniya) |
+| `TD_SILKROAD_ENDED_KEEP` | `1800.0` | Tugagan xona hisobot ko'rish uchun saqlanadi (soniya) |
+| `TD_SILKROAD_TOPICS_MAX` | `5` | Bitta xonada eng ko'pi bilan nechta mavzu |
+| `TD_SILKROAD_BANK_MAX` | `200` | O'yin uchun savollar havzasi: ko'p bo'lsa tasodifiy shuncha tanlanadi (xotira va saqlash hajmi) |
+| `TD_SILKROAD_QTIME_MIN` | `10` | Savol vaqti: eng kami (soniya) |
+| `TD_SILKROAD_QTIME_MAX` | `60` | Savol vaqti: eng ko'pi (soniya) |
+| `TD_SILKROAD_QTIME` | `20` | Savol vaqti: standart (soniya) |
+| `TD_SILKROAD_COINS_MIN` | `200` | Boshlang'ich tanga: eng kami |
+| `TD_SILKROAD_COINS_MAX` | `10000` | Boshlang'ich tanga: eng ko'pi |
+| `TD_SILKROAD_COINS` | `1200` | Boshlang'ich tanga: standart |
+| `TD_SILKROAD_ROUNDS` | `15` | O'yin uzunligi: raundlar soni (0 — oxirgi o'yinchi qolguncha) |
+| `TD_SILKROAD_MAX_ROUNDS` | `60` | «Oxirgi o'yinchi qolguncha» rejimida qat'iy chegara (raund); undan keyin sof boylik hal qiladi |
+| `TD_SILKROAD_SEAT_BONUS` | `25` | Keyin yuradigan o'yinchilarga boshlang'ich tanga qo'shimchasi: har bir o'rin uchun (birinchi yurish ustunligini tenglash) |
+| `TD_SILKROAD_SALARY` | `200` | Boshlanishdan o'tganda maosh (tanga) |
+| `TD_SILKROAD_STREAK_STEP` | `5` | To'g'ri javoblar ketma-ketligi: har bir qo'shimcha javob uchun bonus (tanga) |
+| `TD_SILKROAD_STREAK_CAP` | `25` | Ketma-ketlik bonusining chegarasi (tanga) |
+| `TD_SILKROAD_MERCY_AFTER` | `2` | Shuncha ketma-ket xatodan keyin savol 50/50 bo'ladi |
+| `TD_SILKROAD_HINTS` | `1` | Har bir o'yinchiga o'yin davomida 50/50 maslahatlar soni |
+| `TD_SILKROAD_JAIL_FAILS` | `3` | Zindon: shuncha xato urinishdan keyin avtomatik ozod (to'g'ri javoblar ko'rsatiladi) |
+| `TD_SILKROAD_JAIL_RELEASE` | `study` | Zindondan avtomatik chiqish: `study` (faqat o'quv lahzasi) yoki `fine` (jarima ham olinadi) |
+| `TD_SILKROAD_JAIL_FINE` | `100` | Zindon jarimasi (tanga; faqat jail_release=fine va tanga yetsa) |
+| `TD_SILKROAD_SELL_RATIO` | `0.5` | To'lovga yetmasa yaxshilashlar bankka shu ulushda sotiladi |
+| `TD_SILKROAD_UPGRADES_PER_TURN` | `1` | Bir navbatda yaxshilash urinishlari |
+| `TD_SILKROAD_DECISION_SECS` | `15` | Sotib olish va ijara qarori uchun vaqt (soniya; tugasa — sotib olinmaydi / to'liq to'lanadi) |
+| `TD_SILKROAD_REVEAL_SECS` | `6` | Xato javobdan keyin to'g'ri javobni ko'rsatish vaqti (soniya) |
+| `TD_SILKROAD_STUDY_SECS` | `12` | Zindondan chiqishdagi o'quv lahzasi — 3 ta to'g'ri javob (soniya) |
+| `TD_SILKROAD_ROLL_SECS` | `8` | To'g'ri javobdan keyin zar tashlash kutiladi, so'ng avtomatik tashlanadi (soniya) |
+| `TD_SILKROAD_MANAGE_SECS` | `10` | Navbat oxirida yaxshilash qarori uchun vaqt (soniya) |
+| `TD_SILKROAD_INFO_SECS` | `4` | Omad/fakt kartasini ko'rsatish vaqti (soniya) |
+| `TD_SILKROAD_AFK_GRACE` | `60.0` | Aloqasi uzilgan o'yinchi qaytishi uchun vaqt; undan keyin navbatlari o'tkaziladi (soniya) |
+| `TD_SILKROAD_AFK_LEAVE` | `3` | Shuncha ketma-ket navbatda hech narsa qilmagan o'yinchi o'yindan chiqadi (mulki bankka qaytadi) |
+| `TD_SILKROAD_FAIL_LIMIT` | `20` | Noto'g'ri xona kodi urinishlari: IP bo'yicha |
+| `TD_SILKROAD_FAIL_WINDOW` | `300.0` | … shuncha soniyada |
+| `TD_SILKROAD_CREATE_LIMIT` | `10` | Xona yaratish: foydalanuvchiga 10 daqiqada |
+| `TD_SILKROAD_TEST_HOOKS` | `0` | FAQAT SINOV: xona egasiga zarni belgilash (brauzer E2E). Ishlab chiqarishda yoqmang! |
 | **WebSocket** | | |
 | `TD_WS_OCTAGON_MAX_MESSAGE` | `4096` | /ws/octagon: bitta xabarning eng katta hajmi (bayt) |
 | `TD_WS_OCTAGON_FLOOD_LIMIT` | `60` | /ws/octagon: 10 soniyada eng ko'p xabar |
+| `TD_WS_SILKROAD_MAX_MESSAGE` | `2048` | /ws/silkroad: bitta xabarning eng katta hajmi (bayt) |
+| `TD_WS_SILKROAD_FLOOD_LIMIT` | `40` | /ws/silkroad: 10 soniyada eng ko'p xabar |
 | `TD_WS_DUEL_FLOOD_LIMIT` | `120` | /ws: 10 soniyada eng ko'p xabar |
 
 Misol: `TD_PORT=9000 TD_ADMINS=bekzod TD_OCTAGON_READ=7 python run.py`
@@ -429,10 +497,10 @@ loginlar (masalan, kirillcha «а» bilan) ro'yxatdan o'tkazilmaydi.
 ```bash
 pip install pytest pyflakes mypy
 python -m pytest            # birlik, API, WebSocket, xavfsizlik, kesh, tamper, qayta ishga tushish testlari
-node --test 'tests/js/*.test.js'   # JS birlik testlari (Octagon ovozi: trek tanlash, natija ovozi, dvigatel — soxta AudioContext)
+node --test 'tests/js/*.test.js'   # JS birlik testlari (Octagon ovozi: trek tanlash, natija ovozi, dvigatel — soxta AudioContext; Ipak Yo'li qoidalari)
 bash scripts/lint.sh        # pyflakes + ESLint (npx orqali) + node --check
 mypy                        # sof modullar: bosqichlar mashinasi, ball, sozlamalar, statik fayllar, kuzatuv
-python scripts/bundle_budget.py   # JS/CSS hajmi byudjeti (o'quvchi sahifasi JS ≤ 20 KB gzip, qat'iy chegara 100 KB)
+python scripts/bundle_budget.py   # JS/CSS hajmi byudjeti (o'quvchi sahifasi JS ≤ 20 KB gzip, qat'iy chegara 100 KB; Ipak Yo'li marshruti ≤ 150 KB)
 ```
 
 CI (`.github/workflows/ci.yml`) har bir push va PR da: lint, tur tekshiruvi, `--check-config`, pytest, hajm byudjeti,
@@ -456,6 +524,10 @@ yuklay olmaydi va jim tizim shriftiga qaytadi).
 - `tests/test_octagon_audio.py` va `tests/js/octagon-audio.test.js` — ovoz: serverdagi foizlar va chegaralar (29/30/59/60 %,
   hech kim, bitta o'yinchi), sozlamalar; trek tanlash (takrorsiz, aralash, savol bo'yicha aniq), dvigatel (bosishgacha
   AudioContext yo'q, so'nish, o'chirish/balandlik, yashirin oyna, tez bosqichlar, dispose);
+- `tests/test_silkroad_engine.py`, `tests/test_silkroad_sim.py`, `tests/test_silkroad_hub.py`, `tests/test_silkroad_api.py`,
+  `tests/test_silkroad_i18n.py`, `tests/test_silkroad_rules_js.py`, `tests/js/silkroad.test.js` — Ipak Yo'li: dvigatel
+  qoidalari (urug'li zar bilan), 1000+ bot o'yini va invariantlar, xonalar/qayta ulanish/AFK/saqlash (soxta soat bilan),
+  REST va haqiqiy WebSocket, matnlar jadvali, mijozdagi ijara hisobi dvigatel bilan bir xil ([docs/silkroad.md](docs/silkroad.md));
 - `tests/test_activity.py`, `tests/test_catalog.py`, `tests/test_lobby.py`, `tests/test_admin_topics.py`,
   `tests/test_leaderboard_stats.py` — mavzular faolligi (parallel yozish, backfill, migratsiya), reyting va «qizg'in»
   formula, lobbi va juftlash (bir vaqtda qo'shilish), boshqaruv vositalari (403/401), reyting yig'indisi.
@@ -476,6 +548,8 @@ qo'shilishni yopish), o'quvchi xabarlarini, XSS (savol/variant/ism/mavzu nomidag
 node e2e/lobby.e2e.js          # duel bosh sahifasi: jonli lobbi -> qo'shilish -> duel -> «Bugun» reytingi, poyga, boshqaruv
 node e2e/podium.e2e.js         # o'rin o'zgarishi va g'oliblar e'loni: tartib, vaqtlar, sizib chiqmaslik, qayta ulanish
 node e2e/audio.e2e.js          # ovoz: Web Audio josusi — bosishgacha jim, musiqa/so'nish, natija ovozlari, o'quvchi jim
+node e2e/silkroad.e2e.js       # Ipak Yo'li: 2–4 brauzer, to'liq o'yin, qayta ulanish, buzish urinishlari, 4 kenglik (ONLY=main3,rules,…)
+python3 scripts/silkroad_sim.py    # Ipak Yo'li: 3000 ta bot o'yini, invariantlar va muvozanat hisoboti
 python3 scripts/loadtest.py    # yuklama sinovi: 5 000 mavzu, 20 000 foydalanuvchi, bir yillik duellar, 500 o'yinchi
 python3 scripts/octagon_load.py    # Octagon: 20 ta o'yin bir vaqtda, eng kattasida 300 o'quvchi (p95, xotira, xatolar)
 node scripts/perf-routes.js        # sahifalar: sekin 4G + 4x sekin protsessor, birinchi va takroriy ochilish
@@ -504,14 +578,17 @@ Natijalar va cheklovlar: [docs/scaling.md](docs/scaling.md).
 
 ```
 app/        backend (aiohttp): server, REST API, WebSocket, duel mexanizmi, Balloon Pop qoidalari, Octagon (app/octagon.py;
-            bosqichlar — app/octagon_flow.py, ball — app/octagon_scoring.py), sozlamalar (app/config.py), statik
+            bosqichlar — app/octagon_flow.py, ball — app/octagon_scoring.py), Ipak Yo'li (app/silkroad.py: xonalar va WebSocket;
+            sof qoidalar — app/silkroad_engine.py; taxta — app/silkroad_data.py; sozlamalar — app/silkroad_settings.py; botlar va
+            simulyatsiya — app/silkroad_bots.py), sozlamalar (app/config.py), statik
             fayllar va kesh (app/assets.py), kuzatuv (app/observability.py), ishlatish (app/ops.py), QR kod, rollar, SQLite
 static/     frontend (HTML/CSS/JS; Balloon Pop sahnasi — static/js/balloon-scene.js; Octagon ovozi —
-            static/js/octagon/audio.js; o'quvchilar sahifasi — static/play.html + static/js/play.js + static/css/play.css)
+            static/js/octagon/audio.js; Ipak Yo'li — static/js/views/silkroad.js + static/js/silkroad/ + static/css/silkroad.css;
+            o'quvchilar sahifasi — static/play.html + static/js/play.js + static/css/play.css)
 tests/      testlar (pytest; JS birlik testlari — tests/js, node --test)
 e2e/        brauzer testlari (Playwright)
 scripts/    yuklama va tezlik sinovlari, lint, hajm byudjeti, baza zaxirasi (db_tool.py)
 docs/       hujjatlar: architecture.md, runbook.md, performance.md, octagon-v2-audit.md, octagon-audit.md, scaling.md,
-            octagon-rank-podium.md, octagon-audio.md, audio-credits.md
+            octagon-rank-podium.md, octagon-audio.md, audio-credits.md, silkroad.md
 run.py      ishga tushirish nuqtasi
 ```

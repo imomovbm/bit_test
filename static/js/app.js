@@ -45,6 +45,7 @@ const gamesView = lazyView(() => import('./views/games.js'), 'gamesView');
 const balloonView = lazyView(() => import('./views/balloon.js'), 'balloonView');
 const octagonView = lazyView(() => import('./views/octagon.js'), 'octagonView');
 const adminView = lazyView(() => import('./views/admin.js'), 'adminView');
+const silkroadView = lazyView(() => import('./views/silkroad.js'), 'silkroadView');   // Ipak Yoʻli (Silk Road): butun marshrut kechiktirib yuklanadi
 
 const ROUTES = [
   { path: '/login', view: authView('login'), public: true },
@@ -53,6 +54,9 @@ const ROUTES = [
   { path: '/invite/:code', view: inviteView, nav: 'duel' },
   { path: '/practice', view: practiceView, nav: 'practice' },
   { path: '/practice/:id', view: practiceView, nav: 'practice' },
+  // Ipak Yoʻli: hamma foydalanuvchilar (oʻquvchi va oʻqituvchi); kod/havola/QR — #/silkroad/KOD
+  { path: '/silkroad', view: silkroadView, nav: 'silkroad' },
+  { path: '/silkroad/:code', view: silkroadView, nav: 'silkroad' },
   // O'yinlar paneli — faqat o'qituvchilar va administratorlar (server ham 403 qaytaradi)
   { path: '/games', view: gamesView, nav: 'games', teacher: true },
   { path: '/games/balloon', view: balloonView, nav: 'games', teacher: true },
@@ -70,6 +74,7 @@ const ROUTES = [
 const NAV = [
   { id: 'duel', href: '#/duel', icon: 'swords', label: 'Duel' },
   { id: 'practice', href: '#/practice', icon: 'book', label: 'Oʻrganish' },
+  { id: 'silkroad', href: '#/silkroad', icon: 'route', label: 'Ipak Yoʻli' },   // yozuv serverdan (TD_SILKROAD_NAME_UZ)
   { id: 'games', href: '#/games', icon: 'gamepad', label: 'Oʻyinlar', teacher: true },
   { id: 'stats', href: '#/stats', icon: 'trophy', label: 'Reyting' },
   { id: 'admin', href: '#/admin', icon: 'sliders', label: 'Boshqaruv', admin: true },
@@ -139,6 +144,7 @@ function render() {
   if (!state.user) {
     if (!m || !m.route.public) {
       if (m && m.route.path === '/invite/:code') sessionStorage.setItem('td-invite', m.params.code);
+      if (m && m.route.path === '/silkroad/:code') sessionStorage.setItem('td-next', path);   // kirgandan keyin shu xonaga qaytamiz
       return redirect('/login');
     }
   } else if (m && m.route.redirect) {
@@ -254,8 +260,9 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitH
 function buildNav(s) {
   const user = state.user;
   const items = NAV.filter((n) => (!n.admin || user.isAdmin) && (!n.teacher || user.isTeacher));
-  const topLinks = items.map((n) => h('a.nav-link', { href: n.href, title: n.label, 'aria-label': n.label, dataset: { nav: n.id } }, icon(n.icon, 18), h('span', n.label)));
-  const bottomLinks = items.map((n) => h('a.bnav-link', { href: n.href, dataset: { nav: n.id } }, icon(n.icon, 22), h('span', n.label)));
+  const label = (n) => (n.id === 'silkroad' && user.silkroad) || n.label;
+  const topLinks = items.map((n) => h('a.nav-link', { href: n.href, title: label(n), 'aria-label': label(n), dataset: { nav: n.id } }, icon(n.icon, 18), h('span', label(n))));
+  const bottomLinks = items.map((n) => h('a.bnav-link', { href: n.href, dataset: { nav: n.id } }, icon(n.icon, 22), h('span', label(n))));
   const onlineCount = h('b', '0');
   const onlinePill = h('a.pill.online-pill', { href: '#/duel', title: 'Hozir onlayn foydalanuvchilar' }, h('span.live-dot'), onlineCount, h('span.hide-sm', ' onlayn'));
   const connPill = h('span.pill.conn-pill', { hidden: true }, icon('wifiOff', 14), h('span.hide-sm', 'Ulanmoqda…'));
@@ -376,7 +383,9 @@ function onLogin(user) {
   live.connect();
   const invite = sessionStorage.getItem('td-invite');
   sessionStorage.removeItem('td-invite');
-  navigate(invite ? `/invite/${encodeURIComponent(invite)}` : '/duel');
+  const next = sessionStorage.getItem('td-next');
+  sessionStorage.removeItem('td-next');
+  navigate(invite ? `/invite/${encodeURIComponent(invite)}` : next && /^\/silkroad\/[A-Z0-9]{1,12}$/.test(next) ? next : '/duel');
 }
 
 /** Foydalanuvchiga xos, qurilmada qolgan ma'lumotlar (umumiy kompyuterda keyingi foydalanuvchiga qolmasin).

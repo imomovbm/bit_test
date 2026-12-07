@@ -148,6 +148,46 @@ CREATE TABLE IF NOT EXISTS settings (
     value  TEXT NOT NULL
 );
 
+-- Ipak Yo'li (Silk Road): ishlayotgan xonalar surati (server qayta ishga tushsa o'yinlar saqlanadi) va tugagan o'yinlar
+-- natijalari (faqat sonlar va savol identifikatorlari — qo'shimcha shaxsiy ma'lumotsiz; docs/silkroad.md).
+CREATE TABLE IF NOT EXISTS silkroad_rooms (
+    code        TEXT PRIMARY KEY,
+    status      TEXT NOT NULL,             -- lobby | playing
+    host_id     INTEGER NOT NULL,
+    meta        TEXT NOT NULL,             -- xona sozlamalari, o'yinchilar (JSON)
+    state       TEXT,                      -- dvigatel holati savollar bankisiz (JSON); lobbida bo'sh
+    bank        TEXT,                      -- savollar banki: o'yin boshlanganda bir marta yoziladi
+    updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS silkroad_games (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    code        TEXT NOT NULL,
+    host_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    topic_ids   TEXT NOT NULL,             -- JSON ro'yxat
+    topic_names TEXT NOT NULL,             -- JSON ro'yxat (mavzu o'chirilsa ham tarix tushunarli qoladi)
+    players     INTEGER NOT NULL,
+    rounds      INTEGER NOT NULL,
+    reason      TEXT NOT NULL,             -- rounds | last | limit | abandoned
+    started_at  INTEGER NOT NULL,
+    ended_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_silkroad_games_host ON silkroad_games(host_id, ended_at);
+
+CREATE TABLE IF NOT EXISTS silkroad_results (
+    game_id     INTEGER NOT NULL REFERENCES silkroad_games(id) ON DELETE CASCADE,
+    user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    place       INTEGER NOT NULL,
+    nw          INTEGER NOT NULL,          -- sof boylik
+    correct     INTEGER NOT NULL,
+    wrong       INTEGER NOT NULL,
+    best        INTEGER NOT NULL,          -- eng uzun to'g'ri javoblar ketma-ketligi
+    missed      TEXT NOT NULL,             -- xato qilingan savollar identifikatorlari (JSON ro'yxat)
+    how         TEXT,                      -- bankrot | chiqib ketdi (bo'lmasa — oxirigacha o'ynadi)
+    PRIMARY KEY (game_id, place)
+);
+CREATE INDEX IF NOT EXISTS idx_silkroad_results_user ON silkroad_results(user_id);
+
 -- Reyting (leaderboard) uchun o'yinchi bo'yicha yig'indi: duel saqlanganda o'sha tranzaksiyada yangilanadi.
 -- Reyting sahifasi duels jadvalini sanamaydi (550 ming duelda bu har so'rovda ~2.5 soniya edi).
 CREATE TABLE IF NOT EXISTS user_duel_stats (
@@ -1091,3 +1131,92 @@ class Database:
             (limit,),
         )
         return [self._balloon_row(r) for r in rows]
+
+    # ------------------------------------------------------------ Ipak Yo'li (Silk Road)
+    def silkroad_bank(self, topic_ids: list[int], limit: int, rng) -> list[dict]:
+        """Tanlangan mavzularning savollari (takrorlanmasdan, kamida 2 variantli); `limit` dan ko'p bo'lsa — tasodifiy tanlanadi."""
+        seen: set[int] = set()
+        bank: list[dict] = []
+        for tid in topic_ids:
+            for q in self.topic_questions(tid):
+                if q["id"] not in seen and len(q["options"]) >= 2:
+                    seen.add(q["id"])
+                    bank.append({"id": q["id"], "text": q["text"], "options": q["options"], "correct": q["correct"]})
+        if len(bank) > limit:
+            bank = rng.sample(bank, limit)
+        return bank
+
+    def silkroad_save(self, code: str, status: str, host_id: int, meta: dict, state: dict | None, bank: list | None = None) -> None:
+        """Xona suratini yozadi (har bir navbat boshida va to'xtashda). Savollar banki faqat berilganda yoziladi."""
+        self.conn.execute(
+            """INSERT INTO silkroad_rooms (code, status, host_id, meta, state, bank, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(code) DO UPDATE SET status = excluded.status, host_id = excluded.host_id, meta = excluded.meta,
+                 state = excluded.state, bank = COALESCE(excluded.bank, silkroad_rooms.bank), updated_at = excluded.updated_at""",
+            (code, status, host_id, json.dumps(meta, ensure_ascii=False, separators=(",", ":")),
+             None if state is None else json.dumps(state, ensure_ascii=False, separators=(",", ":")),
+             None if bank is None else json.dumps(bank, ensure_ascii=False, separators=(",", ":")), now_ms()),
+        )
+
+    def silkroad_delete(self, code: str) -> None:
+        self.conn.execute("DELETE FROM silkroad_rooms WHERE code = ?", (code,))
+
+    def silkroad_load(self) -> list[dict]:
+        out = []
+        for r in self._all("SELECT code, status, host_id, meta, state, bank, updated_at FROM silkroad_rooms ORDER BY updated_at"):
+            try:
+                out.append({"code": r["code"], "status": r["status"], "host_id": r["host_id"], "meta": json.loads(r["meta"]),
+                            "state": json.loads(r["state"]) if r["state"] else None,
+                            "bank": json.loads(r["bank"]) if r["bank"] else None, "updated_at": r["updated_at"]})
+            except ValueError:
+                self.silkroad_delete(r["code"])        # buzilgan yozuv — o'chiriladi
+        return out
+
+    def silkroad_record(self, *, code: str, host_id: int | None, topic_ids: list[int], topic_names: list[str], players: int,
+                        rounds: int, reason: str, started_at: int, ended_at: int, results: list[dict]) -> int:
+        """Tugagan o'yin natijalari: har bir o'yinchi uchun o'rin, sof boylik, to'g'ri/xato javoblar, eng uzun ketma-ketlik va
+        xato qilingan savollar identifikatorlari (savol matni va boshqa shaxsiy ma'lumot yozilmaydi)."""
+        with self.tx():
+            cur = self.conn.execute(
+                """INSERT INTO silkroad_games (code, host_id, topic_ids, topic_names, players, rounds, reason, started_at, ended_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (code, host_id, json.dumps(topic_ids), json.dumps(topic_names, ensure_ascii=False), players, rounds, reason, started_at, ended_at))
+            gid = int(cur.lastrowid)
+            self.conn.executemany(
+                "INSERT INTO silkroad_results (game_id, user_id, place, nw, correct, wrong, best, missed, how) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(gid, r["user_id"], r["place"], r["nw"], r["correct"], r["wrong"], r["best"], json.dumps(r["missed"]), r.get("how"))
+                 for r in results])
+        return gid
+
+    def _silkroad_games(self, where: str, args: tuple, limit: int) -> list[dict]:
+        games = self._all(
+            f"""SELECT g.id, g.code, g.topic_names, g.players, g.rounds, g.reason, g.ended_at, g.host_id FROM silkroad_games g
+                WHERE {where} ORDER BY g.ended_at DESC, g.id DESC LIMIT ?""", (*args, limit))
+        for g in games:
+            g["topics"] = json.loads(g.pop("topic_names"))
+            g["results"] = [
+                {"login": r["login"], "place": r["place"], "nw": r["nw"], "correct": r["correct"], "wrong": r["wrong"],
+                 "best": r["best"], "missed": len(json.loads(r["missed"])), "how": r["how"], "userId": r["user_id"]}
+                for r in self._all(
+                    """SELECT r.*, u.login FROM silkroad_results r LEFT JOIN users u ON u.id = r.user_id
+                       WHERE r.game_id = ? ORDER BY r.place""", (g["id"],))]
+        return games
+
+    def silkroad_history(self, user_id: int, limit: int = 30) -> list[dict]:
+        """Foydalanuvchining o'z o'yinlari (har birida barcha o'yinchilarning o'rinlari)."""
+        return self._silkroad_games(
+            "g.id IN (SELECT game_id FROM silkroad_results WHERE user_id = ?)", (user_id,), limit)
+
+    def silkroad_hosted(self, host_id: int, limit: int = 30) -> list[dict]:
+        """Xona egasi (masalan, o'qituvchi) yaratgan xonalar natijalari — sinf natijalari."""
+        return self._silkroad_games("g.host_id = ?", (host_id,), limit)
+
+    def silkroad_missed_questions(self, user_id: int, limit: int = 20) -> list[int]:
+        """Foydalanuvchi oxirgi o'yinlarda xato qilgan savollar identifikatorlari (eng yangilari birinchi, takrorlanmasdan)."""
+        ids: list[int] = []
+        for r in self._all(
+                """SELECT r.missed FROM silkroad_results r JOIN silkroad_games g ON g.id = r.game_id
+                   WHERE r.user_id = ? ORDER BY g.ended_at DESC LIMIT 10""", (user_id,)):
+            for q in json.loads(r["missed"]):
+                if q not in ids:
+                    ids.append(q)
+        return ids[:limit]

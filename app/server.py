@@ -21,11 +21,12 @@ from .api import ensure_superadmin, error_middleware, guard_middleware, routes, 
 from .assets import REVALIDATE, AssetStore, accepts_gzip, not_modified, respond
 from .db import Database
 from .hub import DuelHub, LoopClock
-from .keys import ASSETS, CSP, DB, HUB, LIFECYCLE, OCTAGON, SOCKETS
+from .keys import ASSETS, CSP, DB, HUB, LIFECYCLE, OCTAGON, SILKROAD, SOCKETS
 from .observability import ERRORS, METRICS, install_loop_handler, setup_logging
 from .octagon import OctagonHub
+from .silkroad import SilkRoadHub
 from .ops import Lifecycle, client_error, healthz, load_snapshot, metrics, register_gauges, save_snapshot, snapshot_path
-from .ws import octagon_ws_handler, ws_handler
+from .ws import octagon_ws_handler, silkroad_ws_handler, ws_handler
 
 log = logging.getLogger("testduel")
 
@@ -216,6 +217,7 @@ async def _on_startup(app: web.Application) -> None:
         data = load_snapshot(life.snapshot_path, config.OCTAGON_RESTORE_MAX_AGE)
         if data:
             app[OCTAGON].restore(data)
+    app[SILKROAD].restore()      # Ipak Yo'li: saqlangan xonalar bazadan tiklanadi (navbat boshidagi suratdan)
 
 
 async def _on_shutdown(app: web.Application) -> None:
@@ -230,7 +232,13 @@ async def _on_shutdown(app: web.Application) -> None:
                 log.info("Octagon: %d ta o'yin saqlandi — qayta ishga tushganda davom etadi", saved)
     except Exception:
         ERRORS.report("shutdown", "Octagon o'yinlarini saqlab bo'lmadi", exc=True)
-    await asyncio.sleep(0.1)  # Octagon ulanishlariga 1012 yopilish kadrlari yetib borsin
+    try:
+        saved = app[SILKROAD].shutdown()
+        if saved:
+            log.info("Silk Road: %d ta xona saqlandi — qayta ishga tushganda davom etadi", saved)
+    except Exception:
+        ERRORS.report("shutdown", "Silk Road xonalarini saqlab bo'lmadi", exc=True)
+    await asyncio.sleep(0.1)  # Octagon va Silk Road ulanishlariga 1012 yopilish kadrlari yetib borsin
     for ws in list(app[SOCKETS]):
         await ws.close(code=WSCloseCode.GOING_AWAY, message=b"server shutdown")
 
@@ -249,6 +257,7 @@ def create_app(db_path: Path | str | None = None, lan_url: str | None = None, cl
     clock = clock or LoopClock()
     app[HUB] = DuelHub(db, clock, lan_url=lan_url)
     app[OCTAGON] = OctagonHub(db, clock)
+    app[SILKROAD] = SilkRoadHub(db, clock)
     app[SOCKETS] = set()
     app[ASSETS] = AssetStore(config.STATIC_DIR, dev=config.DEV)
     app[LIFECYCLE] = Lifecycle(release=app[ASSETS].release, snapshot_path=snapshot_path(db_path or config.DB_PATH))
@@ -262,6 +271,7 @@ def create_app(db_path: Path | str | None = None, lan_url: str | None = None, cl
     app.add_routes(routes)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/ws/octagon", octagon_ws_handler)
+    app.router.add_get("/ws/silkroad", silkroad_ws_handler)
     app.router.add_get("/", index)
     app.router.add_get("/play", play_page)
     app.router.add_get("/play/{pin}", play_page)

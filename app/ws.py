@@ -10,9 +10,10 @@ from aiohttp import WSMsgType, web
 
 from . import config
 from .api import client_ip
-from .keys import DB, HUB, OCTAGON, SOCKETS, USER
+from .keys import DB, HUB, OCTAGON, SILKROAD, SOCKETS, USER
 from .observability import ERRORS, METRICS, timed
 from .octagon import HANDSHAKES, HOST_ACTIONS
+from .silkroad import CLIENT_TYPES as SILKROAD_TYPES
 from .security import token_hash
 
 log = logging.getLogger("testduel.ws")
@@ -168,7 +169,7 @@ async def octagon_ws_handler(request: web.Request) -> web.StreamResponse:
                 msg_type, payload = data.get("t"), data.get("d")
                 # o'qituvchi amallari: sessiya har safar bazadan qayta tekshiriladi (chiqilgan/parol tiklangan bo'lishi mumkin)
                 user = db.session_user(conn.session) if conn.session and msg_type in ("host", *HOST_ACTIONS) else None
-                known = msg_type if msg_type in OCTAGON_TYPES else "other"
+                known = msg_type if isinstance(msg_type, str) and msg_type in OCTAGON_TYPES else "other"   # ro'yxat/lug'at turi to'plamda xato bermasin
                 METRICS.inc("ws_in_total", ws="octagon", t=known)
                 try:
                     with timed("octagon_handle_ms"):
@@ -181,5 +182,68 @@ async def octagon_ws_handler(request: web.Request) -> web.StreamResponse:
         conn.closed = True
         hub.disconnect(conn)
         hub.socket_closed(ip)
+        await _finish(request, ws, conn, writer)
+    return ws
+
+
+async def silkroad_ws_handler(request: web.Request) -> web.StreamResponse:
+    """Silk Road (Ipak Yo'li): ro'yxatdan o'tgan foydalanuvchilar uchun bitta kanal (xona, o'yin, ochiq xonalar ro'yxati).
+    Sessiya har bir xabarda bazadan qayta tekshiriladi (chiqilgan, bloklangan yoki parol tiklangan foydalanuvchi to'xtatiladi)."""
+    ws = web.WebSocketResponse(heartbeat=20.0, max_msg_size=config.WS_SILKROAD_MAX_MESSAGE)
+    await ws.prepare(request)
+    first = request.get(USER)
+    if not first:
+        await ws.close(code=4401, message=b"unauthorized")
+        return ws
+    hub = request.app[SILKROAD]
+    db = request.app[DB]
+    if not hub.socket_opened(first["id"]):
+        await ws.close(code=4008, message=b"too many connections")
+        return ws
+    conn = Conn(ws, compact=True)
+    conn.kind = "silkroad"
+    conn.ip = client_ip(request)
+    cookie = request.cookies.get(config.SESSION_COOKIE)
+    conn.session = token_hash(cookie) if cookie else None
+    request.app[SOCKETS].add(ws)
+    writer = asyncio.create_task(conn.writer())
+    loop = asyncio.get_running_loop()
+    recent: deque = deque()
+    try:
+        async for msg in ws:
+            if msg.type == WSMsgType.TEXT:
+                now = loop.time()
+                recent.append(now)
+                while recent and now - recent[0] > FLOOD_WINDOW:
+                    recent.popleft()
+                if len(recent) > config.WS_SILKROAD_FLOOD_LIMIT:
+                    conn.close("flood", 4008)
+                    break
+                try:
+                    data = json.loads(msg.data)
+                except (ValueError, RecursionError):
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                msg_type, payload = data.get("t"), data.get("d")
+                known = msg_type if msg_type in SILKROAD_TYPES else "other"
+                METRICS.inc("ws_in_total", ws="silkroad", t=known)
+                user = db.session_user(conn.session) if conn.session else None
+                if known == "other" or user is None or user["id"] != first["id"] or user.get("blocked"):
+                    if user is None or user.get("blocked") or user["id"] != first["id"]:
+                        conn.close("unauthorized", 4401)
+                        break
+                    continue
+                try:
+                    with timed("silkroad_handle_ms"):
+                        hub.handle(conn, msg_type, payload if isinstance(payload, dict) else {}, user)
+                except Exception:
+                    ERRORS.report("silkroad_ws", f"Silk Road xabarida xato: {known}", exc=True, t=known)
+            elif msg.type == WSMsgType.ERROR:
+                break
+    finally:
+        conn.closed = True
+        hub.disconnect(conn)
+        hub.socket_closed(first["id"])
         await _finish(request, ws, conn, writer)
     return ws

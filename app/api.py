@@ -12,10 +12,11 @@ from urllib.parse import quote, urlsplit
 
 from aiohttp import web
 
-from . import balloon, catalog, config, octagon
+from . import balloon, catalog, config, octagon, silkroad
+from . import silkroad_settings as sr_settings
 from .db import now_ms
 from .hub import prepare_question
-from .keys import DB, HUB, LIFECYCLE, OCTAGON, USER
+from .keys import DB, HUB, LIFECYCLE, OCTAGON, SILKROAD, USER
 from .observability import ERRORS, METRICS
 from .parser import QuestionError, format_questions, parse_questions, validate_question
 from .roles import is_superadmin, is_teacher
@@ -167,6 +168,7 @@ def public_user(user: dict) -> dict:
         "isAdmin": bool(user["is_admin"]) or owner,
         "isSuperadmin": owner,
         "isTeacher": is_teacher(user),  # o'yinlar paneli (administratorlarda ham bor)
+        "silkroad": config.SILKROAD_NAME_UZ,  # Ipak Yo'li: menyuda ko'rinadigan nom (config da o'zgartiriladi)
     }
 
 
@@ -646,6 +648,107 @@ async def octagon_delete(request: web.Request):
     game = octagon_call(hub.owned_game, user, request.match_info["pin"])
     hub.close_game(game.pin, "closed")
     return ok()
+
+
+# --------------------------------------------------------- Silk Road (Ipak Yo'li)
+def silkroad_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except silkroad.SilkRoadError as e:
+        raise ApiError(e.message, e.status)
+
+
+@routes.get("/api/silkroad/info")
+async def silkroad_info(request: web.Request):
+    """Bosh sahifa: nomi, chegaralar va standartlar, o'ynash mumkin bo'lgan mavzular, foydalanuvchining joriy xonasi."""
+    user = require_user(request)
+    hub = request.app[SILKROAD]
+    mine = hub.my_room(user["id"])
+    topics = [topic_json(t) for t in request.app[DB].list_topics() if t["question_count"] > 0 and t["active"]]
+    return ok({
+        "name": config.SILKROAD_NAME, "nameUz": config.SILKROAD_NAME_UZ, "limits": sr_settings.limits(), "topics": topics,
+        "myRoom": hub.summary(mine) if mine else None, "minQuestions": silkroad.MIN_QUESTIONS, "testHooks": hub.hooks,
+        "protocol": silkroad.PROTOCOL_VERSION,
+    })
+
+
+@routes.post("/api/silkroad/rooms")
+async def silkroad_create(request: web.Request):
+    user = require_user(request)
+    if request.app[LIFECYCLE].draining:
+        raise ApiError("Server yangilanmoqda — bir daqiqadan keyin qayta urinib koʻring", 503)
+    data = await read_json(request)
+    hub = request.app[SILKROAD]
+    room = silkroad_call(hub.create_room, user, data, public_base_url(request))
+    return ok({"room": hub.summary(room)}, status=201)
+
+
+@routes.get("/api/silkroad/rooms")
+async def silkroad_open(request: web.Request):
+    """Ochiq xonalar (kutayotgan, joy bor) — tezkor qo'shilish uchun."""
+    user = require_user(request)
+    return ok({"rooms": request.app[SILKROAD].open_rooms(user["id"])})
+
+
+@routes.get("/api/silkroad/rooms/{code}")
+async def silkroad_room(request: web.Request):
+    """Xona haqida qisqa ma'lumot (qo'shilishdan oldin). Noto'g'ri kodlar IP bo'yicha cheklanadi (taxmin qilishga qarshi)."""
+    require_user(request)
+    hub = request.app[SILKROAD]
+    ip = client_ip(request)
+    if hub.failed.blocked(ip):
+        raise ApiError("Juda ko'p urinish — birozdan keyin qayta urinib ko'ring", 429)
+    room = hub.room_for(request.match_info["code"])
+    if not room:
+        hub.failed.hit(ip)
+        raise ApiError("Xona topilmadi — kodni tekshiring", 404)
+    return ok({"room": {**hub.summary(room), "seats": [{"nick": s.login, "av": s.av} for s in room.seats]}})
+
+
+@routes.post("/api/silkroad/quick")
+async def silkroad_quick(request: web.Request):
+    """Tezkor qo'shilish: mavzuga mos ochiq xona bo'lsa — unga, aks holda shu mavzu bilan yangi ochiq xona."""
+    user = require_user(request)
+    if request.app[LIFECYCLE].draining:
+        raise ApiError("Server yangilanmoqda — bir daqiqadan keyin qayta urinib koʻring", 503)
+    data = await read_json(request)
+    topic_id = data.get("topicId")
+    if topic_id is not None and not valid_id(topic_id):
+        raise ApiError("Mavzu noto'g'ri")
+    hub = request.app[SILKROAD]
+    room = silkroad_call(hub.quick, user, topic_id, public_base_url(request))
+    return ok({"room": hub.summary(room)})
+
+
+@routes.get("/api/silkroad/history")
+async def silkroad_history(request: web.Request):
+    """Foydalanuvchining o'z o'yinlari: o'rin, sof boylik, to'g'ri/xato javoblar (faqat sonlar)."""
+    user = require_user(request)
+    return ok({"games": request.app[DB].silkroad_history(user["id"])})
+
+
+@routes.get("/api/silkroad/hosted")
+async def silkroad_hosted(request: web.Request):
+    """Foydalanuvchi (masalan, o'qituvchi) yaratgan xonalar natijalari — sinf natijalari."""
+    user = require_user(request)
+    return ok({"games": request.app[DB].silkroad_hosted(user["id"])})
+
+
+@routes.get("/api/silkroad/history/{gid}/missed")
+async def silkroad_missed(request: web.Request):
+    """O'z o'yinida xato qilingan savollar (matn va to'g'ri javob; savol o'chirilgan bo'lsa — tushib qoladi)."""
+    user = require_user(request)
+    gid = int_param(request, "gid")
+    db = request.app[DB]
+    row = db.conn.execute("SELECT missed FROM silkroad_results WHERE game_id = ? AND user_id = ?", (gid, user["id"])).fetchone()
+    if not row:
+        raise ApiError("O'yin topilmadi", 404)
+    out = []
+    for qid in json.loads(row["missed"]):
+        q = db.question_by_id(qid)
+        if q:
+            out.append({"text": q["text"], "ans": q["options"][q["correct"]]})
+    return ok({"missed": out})
 
 
 # ------------------------------------------------------------------ invites

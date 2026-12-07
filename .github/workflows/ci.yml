@@ -33,7 +33,7 @@ jobs:
         run: python run.py --check-config
       - name: Tests (pytest)
         run: python -m pytest -q
-      - name: JS unit tests (node --test; Octagon audio rules and engine with a fake AudioContext)
+      - name: JS unit tests (node --test; Octagon audio rules and engine with a fake AudioContext, Silk Road client rules)
         run: node --test 'tests/js/*.test.js'
       - name: Bundle-size budget
         run: python scripts/bundle_budget.py
@@ -44,7 +44,7 @@ jobs:
     name: Browser end-to-end (Playwright)
     runs-on: ubuntu-latest
     needs: checks
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,6 +67,8 @@ jobs:
         run: node e2e/audio.e2e.js
       - name: Duel lobby E2E
         run: node e2e/lobby.e2e.js
+      - name: Silk Road E2E (3 players on a phone, rules, reconnects, forged messages, every screen at 4 widths, no leaks in real frames)
+        run: node e2e/silkroad.e2e.js
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@v4
