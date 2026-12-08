@@ -16,7 +16,7 @@ from app import silkroad_bots as B
 from app import silkroad_data as D
 
 GAMES = 1200
-ROUNDS = B.sim_settings()["rounds"]
+ROUNDS = {n: B.sim_settings(players=n)["rounds"] for n in (2, 3, 4)}     # «auto»: 2 kishiga ko'proq raund
 
 
 @pytest.fixture(scope="module")
@@ -38,8 +38,8 @@ def test_at_least_a_thousand_games_ran_with_every_invariant_checked(mixed):
 
 
 def test_every_game_ends_within_the_round_limit_and_never_gets_stuck(mixed):
-    assert all(g.rounds <= ROUNDS and g.actions < 2000 for g in mixed)
-    assert all(g.reason == "rounds" and g.rounds == ROUNDS for g in mixed if g.bankrupt == 0)
+    assert all(g.rounds <= ROUNDS[g.players] and g.actions < 2000 for g in mixed)
+    assert all(g.reason == "rounds" and g.rounds == ROUNDS[g.players] for g in mixed if g.bankrupt == 0)
     assert max(g.actions for g in mixed) < 1000
 
 
@@ -64,12 +64,19 @@ def test_extreme_accuracy_levels_are_all_covered_and_invariants_hold():
             B.play_game(8000 + i, [B.Bot(0.7, strategy), B.Bot(0.7, "careful"), B.Bot(0.9, "tycoon")])
 
 
-def test_game_length_is_in_the_twenty_to_thirty_minute_band_for_three_and_four_players(mixed):
-    """Taxminiy davomiylik — inson tezligi modeli (silkroad_bots.TIME_MODEL): odam bilan o'lchanmagan taxmin."""
+def test_game_length_is_in_the_twenty_to_thirty_minute_band_for_every_player_count(mixed):
+    """Taxminiy davomiylik — inson tezligi modeli (silkroad_bots.TIME_MODEL): odam bilan o'lchanmagan taxmin.
+    «Auto» raundlar: 2 kishiga ko'proq raund, aks holda 2 kishilik o'yin ~13 daqiqada tugardi."""
     minutes = {n: statistics.mean(g.seconds for g in mixed if g.players == n) / 60 for n in (2, 3, 4)}
-    assert 17 <= minutes[3] <= 25 and 24 <= minutes[4] <= 32, minutes
-    assert 10 <= minutes[2] <= 17, minutes
-    assert minutes[2] < minutes[3] < minutes[4]
+    assert 19 <= minutes[2] <= 25 and 17 <= minutes[3] <= 25 and 24 <= minutes[4] <= 32, minutes
+    assert minutes[3] < minutes[4]
+
+
+def test_without_auto_rounds_a_two_player_game_would_be_far_too_short():
+    rng = random.Random(77)
+    secs = [B.play_game(20_000 + i, [B.Bot(round(rng.uniform(0.30, 0.95), 2), rng.choice(list(B.STRATEGIES))) for _ in range(2)],
+                        B.sim_settings(players=2, rounds=15)).seconds for i in range(150)]
+    assert statistics.mean(secs) / 60 < 17
 
 
 def test_bankruptcies_happen_but_are_rare_and_most_games_run_to_the_round_limit(mixed):

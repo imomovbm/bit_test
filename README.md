@@ -209,7 +209,8 @@ javoblarni o'qib, o'zi ozod bo'ladi). Savollar sizning mavzularingizdan: Duel, M
 
 - **Xona**: istalgan foydalanuvchi yaratadi; qolganlar 6 belgili kod, havola, QR yoki ochiq xonalar ro'yxati orqali
   qo'shiladi (2–4 o'yinchi). Egasi mavzular, o'yinchilar soni, savol vaqti (10–60 s), boshlang'ich tanga, o'yin
-  uzunligi (15 raund yoki oxirgi o'yinchi qolguncha) va zindon qoidasini tanlaydi.
+  uzunligi («Avto»: 2 kishi — 25 raund, 3–4 kishi — 15 raund, o'yin boshlanganda o'tirganlar soniga qarab; yoki qo'lda
+  raundlar soni, yoki oxirgi o'yinchi qolguncha) va zindon qoidasini tanlaydi.
 - **Iqtisod**: maosh, sotib olish, ijara (ijara savoli to'g'ri javob bilan ijarani yarmiga tushiradi), 3 darajali
   yaxshilash (faqat to'g'ri javob + tanga bilan), hudud to'liq bo'lsa ×2, bekatlar, bankrotlik. Savdolashish va garov
   v1 da yo'q (qo'shish joyi hujjatda).
@@ -404,7 +405,8 @@ ko'rish (maxfiylari yashiriladi): `python run.py --check-config`.
 | `TD_SILKROAD_COINS_MIN` | `200` | Boshlang'ich tanga: eng kami |
 | `TD_SILKROAD_COINS_MAX` | `10000` | Boshlang'ich tanga: eng ko'pi |
 | `TD_SILKROAD_COINS` | `1200` | Boshlang'ich tanga: standart |
-| `TD_SILKROAD_ROUNDS` | `15` | O'yin uzunligi: raundlar soni (0 — oxirgi o'yinchi qolguncha) |
+| `TD_SILKROAD_ROUNDS` | `15` | O'yin uzunligi: raundlar soni (0 — oxirgi o'yinchi qolguncha); «Avto» rejimda 3–4 o'yinchi uchun |
+| `TD_SILKROAD_ROUNDS_2P` | `25` | «Avto» rejimda 2 o'yinchi uchun raundlar soni (raundda har o'yinchiga bitta navbat — ikki kishi tezroq tugatadi) |
 | `TD_SILKROAD_MAX_ROUNDS` | `60` | «Oxirgi o'yinchi qolguncha» rejimida qat'iy chegara (raund); undan keyin sof boylik hal qiladi |
 | `TD_SILKROAD_SEAT_BONUS` | `25` | Keyin yuradigan o'yinchilarga boshlang'ich tanga qo'shimchasi: har bir o'rin uchun (birinchi yurish ustunligini tenglash) |
 | `TD_SILKROAD_SALARY` | `200` | Boshlanishdan o'tganda maosh (tanga) |

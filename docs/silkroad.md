@@ -23,8 +23,11 @@ comes from Natural Earth (public domain), simplified by `scripts/make_silkroad_m
 
 **Rooms.** Any logged-in user creates a room. Others join with a 6-character code, a link or a QR code
 (`#/silkroad/CODE`), or from the list of open rooms. 2–4 players. The host sets the topics (1–5), the player count, the
-answer time (10–60 s, default 20), the starting coins and the game length (default 15 rounds, or "until one player is
-left"). The host can also choose the jail rule and whether the room is listed. A user is in one room at a time.
+answer time (10–60 s, default 20), the starting coins and the game length. The default length is **Auto**: when the
+game starts, the server picks 25 rounds if 2 players are seated and 15 rounds for 3–4 (`TD_SILKROAD_ROUNDS_2P`,
+`TD_SILKROAD_ROUNDS`), so every player count lands near 20–30 minutes. It counts the players seated at start, not the
+room size, so a 4-seat room that starts with 2 people still gets the longer game. The host can instead pick a fixed
+number of rounds or "until one player is left". The host can also choose the jail rule and whether the room is listed. A user is in one room at a time.
 
 **A turn.**
 
@@ -192,29 +195,29 @@ settings: they live in `app/silkroad_data.py`.
 
 `python3 scripts/silkroad_sim.py` plays seeded bot games and checks the invariants after every action (the coin ledger
 adds up, no phase is stuck, nobody is left at a negative balance, and so on). The result below is 3000 games
-(1000 per player count) at the defaults, seed 1:
+(1000 per player count) at the defaults (Auto length: 25 rounds for 2 players, 15 for 3 and 4), seed 1:
 
 | Players | Avg. turns | Avg. rounds | Model-based length | p10 – p90 | Ended by | Games with a bankruptcy |
 |---|---|---|---|---|---|---|
-| 2 | 29.9 | 15 | 13.5 min | 11.2 – 15.8 | rounds 989, last standing 11 | 1.1 % |
+| 2 | 49.4 | 24.7 | 22.0 min | 18.5 – 25.4 | rounds 947, last standing 53 | 5.3 % |
 | 3 | 44.9 | 15 | 20.5 min | 17.8 – 23.2 | rounds 997, last standing 3 | 3.9 % |
 | 4 | 59.8 | 15 | 27.6 min | 24.2 – 30.7 | rounds 1000 | 6.5 % |
 
 The number of rounds sets the length, and a round has one turn per player, so a 2-player game is shorter at the same
-round count. The lobby offers 8 / 10 / 15 / 20 / 30 / 40 rounds or "until one player is left"; the same model gives
-(400 games each, minutes):
+round count. The lobby offers Auto, 8 / 10 / 15 / 20 / 25 / 30 / 40 rounds or "until one player is left"; the same
+model gives (400 games each, minutes):
 
-| Players | 10 rounds | 15 | 20 | 30 |
-|---|---|---|---|---|
-| 2 | – | 13.4 | 17.7 | 25.8 |
-| 3 | 13.7 | 20.6 | 27.3 | – |
-| 4 | 18.4 | 27.5 | – | – |
+| Players | 10 rounds | 15 | 20 | 25 | 30 |
+|---|---|---|---|---|---|
+| 2 | – | 13.4 | 17.7 | 21.9 | 25.8 |
+| 3 | 13.7 | 20.6 | 27.3 | – | – |
+| 4 | 18.4 | 27.5 | – | – | – |
 
-So the default of 15 rounds lands in the 20–30 minute range for 3 and 4 players but **not for 2 players** (about
-13 minutes): two players who want a longer game pick 20 or 30 rounds in the lobby. The default is one number
-(`TD_SILKROAD_ROUNDS`) and was not made to depend on the player count.
+A flat 15 rounds would land in the 20–30 minute range for 3 and 4 players but leave 2 players at about 13 minutes.
+That is why the default is Auto: 25 rounds for 2 players (`TD_SILKROAD_ROUNDS_2P`) and 15 for 3–4
+(`TD_SILKROAD_ROUNDS`), resolved from the players seated when the game starts (`silkroad_settings.auto_rounds`).
 
-Fairness: win share by seat with identical bots is 48.3 / 51.7 % (2 players), 32.3 / 33.2 / 34.5 % (3) and
+Fairness: win share by seat with identical bots is 49.2 / 50.8 % (2 players), 32.3 / 33.2 / 34.5 % (3) and
 22.5 / 28.7 / 23.2 / 25.7 % (4). Skill matters: with three opponents at 60 % accuracy, a player answering 30 / 50 / 70 /
 95 % right wins 8 / 27 / 45 / 76 % of the time (33 % is even). Against three identical cautious bots a tycoon style wins
 32 %, cities-only 29 %, careful 25 %, collector 11 %, a player who never buys 2.6 % (25 % is even).
