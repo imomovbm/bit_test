@@ -18,7 +18,6 @@ export function h(tag, attrs, ...children) {
       }
       else if (k === 'dataset') Object.assign(el.dataset, v);
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-      else if (k === 'html') el.innerHTML = v; // faqat ishonchli (ichki) matn uchun
       else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'hidden') el[k] = v;
       else el.setAttribute(k, v === true ? '' : String(v));
     }
@@ -92,7 +91,16 @@ const ICONS = {
   unlock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
   activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  crown: '<path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/>',
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   minus: '<path d="M5 12h14"/>',
+  gamepad: '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
+  octagon: '<polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/>',
+  teacher: '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+  skip: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>',
+  database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  route: '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>',
+  folderPlus: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
 };
 
 export function icon(name, size = 20) {
@@ -336,6 +344,47 @@ export async function readTextFile(file) {
   }
 }
 
+/**
+ * Sahifalash tugmalari. onChange(page) — sahifa tanlanganda. Bitta sahifa bo'lsa bo'sh element qaytaradi.
+ * Masalan: 1 … 4 5 [6] 7 8 … 20
+ */
+export function pager({ page, pages, total, per, onChange }) {
+  const el = h('nav.pager', { 'aria-label': 'Sahifalar' });
+  if (pages <= 1) return el;
+  const btn = (p, label, attrs = {}) => h('button', {
+    type: 'button',
+    class: `pager-btn${p === page ? ' active' : ''}`,
+    'aria-current': p === page ? 'page' : null,
+    disabled: p < 1 || p > pages || p === page,
+    onclick: () => onChange(p),
+    ...attrs,
+  }, label);
+  const nums = new Set([1, pages, page - 1, page, page + 1]);
+  if (page <= 3) [2, 3, 4].forEach((n) => nums.add(n));
+  if (page >= pages - 2) [pages - 1, pages - 2, pages - 3].forEach((n) => nums.add(n));
+  const list = [...nums].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  const items = [];
+  list.forEach((n, i) => {
+    if (i && n - list[i - 1] > 1) items.push(h('span.pager-gap', '…'));
+    items.push(btn(n, String(n)));
+  });
+  const from = (page - 1) * per + 1;
+  el.append(...[
+    btn(page - 1, icon('left', 16), { 'aria-label': 'Oldingi sahifa', title: 'Oldingi sahifa' }),
+    ...items,
+    btn(page + 1, icon('right', 16), { 'aria-label': 'Keyingi sahifa', title: 'Keyingi sahifa' }),
+    total !== undefined ? h('span.pager-info', `${from}–${Math.min(total, page * per)} / ${total}`) : null,
+  ].filter(Boolean));
+  return el;
+}
+
+/** Ro'yxatning bitta sahifasi (mijoz tomonida sahifalash uchun). Sahifa raqami chegaradan chiqsa tuzatiladi. */
+export function slicePage(items, page, per) {
+  const pages = Math.max(1, Math.ceil(items.length / per));
+  const p = Math.min(Math.max(1, page), pages);
+  return { page: p, pages, items: items.slice((p - 1) * per, p * per), total: items.length, per };
+}
+
 export function spinner(text = 'Yuklanmoqda…') {
   return h('div.loading', h('span.spinner'), h('span', text));
 }
@@ -483,8 +532,9 @@ export function sfx(kind) {
   }
 }
 
-export function beep(kind) {
-  if (!audioCtx || !isSoundOn()) return;
+export function beep(kind, force = false) {
+  // force — o'yinning o'z ovoz tugmasi yoqilgan (masalan, Octagon: standart o'chiq), umumiy sozlama e'tiborga olinmaydi
+  if (!audioCtx || (!force && !isSoundOn())) return;
   const seq = SOUNDS[kind];
   if (!seq) return;
   try {

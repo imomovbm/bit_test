@@ -1,9 +1,7 @@
-// Duel bo'limi: mavzu tanlash -> raqib kutish (taklif havolasi) -> sanoq -> savollar -> natija.
-import { h, icon, avatar, toast, copyText, fmtMs, fmtClock, confirmDialog, spinner, emptyState, LETTERS } from '../lib.js';
-import { api } from '../api.js';
+// Duel bo'limi: lobbi (kutayotganlar + mavzular katalogi) -> raqib kutish (taklif havolasi) -> sanoq -> savollar -> natija.
+import { h, icon, avatar, toast, copyText, fmtMs, fmtClock, confirmDialog, spinner, LETTERS } from '../lib.js';
 import { live } from '../live.js';
-
-const STATUS_TEXT = { idle: 'boʻsh', waiting: 'kutmoqda', duel: 'duelda' };
+import { topicBrowser, fill } from '../topic-browser.js';
 
 export function duelView(root, params, ctx) {
   let screen = null;
@@ -14,7 +12,7 @@ export function duelView(root, params, ctx) {
     if (d) return d.status === 'countdown' ? [`countdown:${d.duelId}`, countdownScreen] : [`play:${d.duelId}`, playScreen];
     if (live.result) return [`result:${live.result.duelId}`, resultScreen];
     const q = live.queue;
-    if (q) return [`waiting:${q.topicId}:${q.inviteFor ? q.inviteFor.id : ''}`, waitingScreen];
+    if (q) return [`waiting:${q.topicId ?? 'any'}`, waitingScreen];
     return ['lobby', lobbyScreen];
   }
 
@@ -56,86 +54,220 @@ function rulesStrip() {
 }
 
 // ================================================================== lobby
-function lobbyScreen(ctx) {
-  const grid = h('div.topic-grid', spinner('Mavzular yuklanmoqda…'));
-  const online = h('div.card.online-card');
-  const el = h('section.screen.lobby',
-    h('div.page-head',
-      h('div',
-        h('h1', 'Duel'),
-        h('p.muted', 'Mavzuni tanlang — shu mavzuni tanlagan boshqa ishtirokchi bilan duel avtomatik boshlanadi.'))),
-    rulesStrip(),
-    online,
-    h('div.section-head',
-      h('h2', 'Mavzular'),
-      h('button.btn.ghost.sm', { type: 'button', onclick: () => load() }, icon('refresh', 16), 'Yangilash')),
-    grid);
+// Bosh sahifa: raqib kutayotganlar (lobbi), hozir faol mavzular va mavzular katalogi (davrlar, qidiruv, cheksiz aylantirish).
+const ANY_TOPIC = 'Istalgan mavzu';
 
-  let topics = null;
-  let error = null;
+const waitClock = (since) => fmtClock(Math.max(0, (Date.now() - since) / 1000));
 
-  async function load() {
-    try {
-      topics = (await api('/api/topics')).topics;
-      error = null;
-    } catch (e) {
-      error = e.message;
-    }
-    paintGrid();
-    paintOnline();
+/** Raqib kutayotganlar ro'yxati (eng yangi LOBBY_LIMIT tasi, mavzu bo'yicha saralash). */
+function seeksPanel({ title, filterable = true, hideWhenEmpty = false, excludeMine = false, onFilter }) {
+  const count = h('span.seek-count');
+  const filter = h('select.seek-filter', { 'aria-label': 'Mavzu boʻyicha saralash', onchange: () => onFilter(filter.value ? Number(filter.value) : null) });
+  const list = h('ul.seek-list', { 'aria-label': 'Raqib kutayotgan oʻyinchilar' });
+  const foot = h('p.seek-foot.small.muted');
+  const el = h('div.card.seek-card',
+    h('div.seek-head',
+      h('h2.seek-title', icon('users', 18), h('span', title), count),
+      filterable ? filter : null),
+    list,
+    foot);
+  let filterTopic = null;
+  let filterName = '';
+  let pending = null;
+  let pendingTimer = 0;
+  const times = new Map();
+
+  function join(s) {
+    if (pending) return;
+    if (!live.joinSeek(s.id)) return;
+    pending = s.id;
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(() => {
+      pending = null;
+      paint();
+    }, 4000);
+    paint();
   }
 
-  function paintGrid() {
-    if (error) {
-      grid.replaceChildren(emptyState('wifiOff', 'Mavzularni yuklab boʻlmadi', error));
+  function row(s) {
+    const time = h('span.seek-time.mono', waitClock(s.since));
+    times.set(s.id, [time, s.since]);
+    const busy = pending === s.id;
+    return h(`li.seek-row${s.mine ? '.mine' : ''}`, { dataset: { seek: s.id } },
+      avatar(s.login, 'sm'),
+      h('div.seek-main',
+        h('div.seek-login', h('span.ellipsis', s.login), s.mine ? h('span.tag', 'siz') : null),
+        h('div.seek-topic', s.topicId ? s.topicName || '—' : h('i', ANY_TOPIC))),
+      time,
+      s.mine
+        ? h('button.btn.ghost.seek-btn', { type: 'button', onclick: () => live.leaveQueue() }, 'Bekor qilish')
+        : h('button.btn.primary.seek-btn', { type: 'button', disabled: !!pending, onclick: () => join(s), 'aria-label': `${s.login} bilan duel` },
+          busy ? h('span.spinner.sm') : icon('swords', 16), 'Qoʻshilish'));
+  }
+
+  function paintFilter() {
+    const lobby = live.lobby;
+    const opts = lobby.live.filter((r) => r[2] > 0);
+    if (filterTopic && !opts.some((r) => r[0] === filterTopic)) opts.unshift([filterTopic, filterName, 0, 0]);
+    filter.replaceChildren(
+      h('option', { value: '' }, 'Barcha mavzular'),
+      ...opts.map(([tid, name, w]) => h('option', { value: String(tid) }, w ? `${name} (${w})` : name)));
+    filter.value = filterTopic ? String(filterTopic) : '';
+  }
+
+  function paint() {
+    const lobby = live.lobby;
+    times.clear();
+    if (filterable) paintFilter();
+    if (!lobby.ready) {
+      count.textContent = '';
+      list.replaceChildren(...[0, 1, 2].map(() => h('li.seek-row.skeleton', { 'aria-hidden': 'true' }, h('span.sk.sk-av'), h('span.sk.sk-line'), h('span.sk.sk-btn'))));
+      foot.textContent = '';
+      el.hidden = hideWhenEmpty;
       return;
     }
-    if (!topics) return;
-    if (!topics.length) {
-      grid.replaceChildren(emptyState('file', 'Hozircha test mavzulari yoʻq',
-        ctx.user.isAdmin ? 'Test faylini yuklang — u shu yerda paydo boʻladi.' : 'Administrator test faylini yuklaganidan keyin mavzular shu yerda paydo boʻladi.',
-        ctx.user.isAdmin ? h('a.btn.primary', { href: '#/admin' }, icon('upload', 16), 'Test yuklash') : null));
+    const seeks = excludeMine ? lobby.seeks.filter((s) => !s.mine) : lobby.seeks;
+    const waiting = excludeMine ? Math.max(seeks.length, lobby.waiting - 1) : lobby.waiting;
+    count.textContent = waiting ? String(waiting) : '';
+    if (!seeks.length) {
+      el.hidden = hideWhenEmpty;
+      list.replaceChildren(h('li.seek-empty',
+        h('b', filterTopic ? 'Bu mavzuda hozir hech kim kutmayapti' : 'Hozir hech kim kutmayapti'),
+        h('span.muted', 'Mavzuni tanlang — raqib kutish roʻyxatiga tushasiz va boshqalar sizga bir bosishda qoʻshila oladi.')));
+      foot.textContent = '';
       return;
     }
-    const waiting = live.presence.waiting || {};
-    grid.replaceChildren(...topics.map((t) => topicCard(t, waiting[String(t.id)] || 0)));
+    el.hidden = false;
+    list.replaceChildren(...seeks.map(row));
+    foot.textContent = waiting > seeks.length && !filterTopic
+      ? `Eng yangi ${seeks.length} tasi koʻrsatilmoqda (jami ${waiting} kishi kutmoqda).`
+      : '';
   }
 
-  function topicCard(t, waitingCount) {
-    const n = Math.min(t.questionCount, live.rules.duelQuestions);
-    return h('button', { type: 'button', class: `topic-card${waitingCount ? ' hot' : ''}`, onclick: () => live.joinQueue(t.id) },
-      h('div.topic-top',
-        h('span.topic-icon', icon('swords', 22)),
-        waitingCount ? h('span.topic-wait', h('span.pulse-dot'), `${waitingCount} kishi kutmoqda`) : null),
-      h('div.topic-name', t.name),
-      h('div.topic-meta', `${t.questionCount} ta savol bazada · duelda ${n} ta`),
-      h('div.topic-cta', waitingCount ? 'Hoziroq bellashish' : 'Duelga kirish', icon('right', 16)));
-  }
+  const ticker = setInterval(() => {
+    for (const [elTime, since] of times.values()) elTime.textContent = waitClock(since);
+  }, 1000);
 
-  function paintOnline() {
-    const p = live.presence;
-    const others = (p.users || []).filter((u) => u.id !== ctx.user.id);
-    const topicName = (id) => (topics || []).find((t) => t.id === id)?.name;
-    online.replaceChildren(
-      h('div.online-head',
-        h('span.live-dot'),
-        h('b', `${Math.max(p.online || 0, live.status === 'online' ? 1 : 0)} kishi onlayn`),
-        live.status !== 'online' ? h('span.badge.warn', 'serverga ulanmoqda…') : null),
-      others.length
-        ? h('div.chips', others.map((u) => h('span.chip', { title: u.status === 'waiting' && topicName(u.topicId) ? `Kutmoqda: ${topicName(u.topicId)}` : u.login },
-          avatar(u.login, 'xs'), h('span.chip-name', u.login), h(`span.chip-status.${u.status}`, STATUS_TEXT[u.status] || ''))))
-        : h('p.muted.small', 'Hozircha sizdan boshqa hech kim onlayn emas. Mavzuni tanlang — kutish oynasida doʻstingizni chaqirish uchun havola paydo boʻladi.'));
-  }
-
-  load();
-  paintOnline();
   return {
     el,
-    update() {
-      paintGrid();
-      paintOnline();
+    paint,
+    setFilter(tid, name) {
+      filterTopic = tid;
+      filterName = name || '';
     },
-    reload: load,
+    clearPending() {
+      if (!pending) return;
+      pending = null;
+      clearTimeout(pendingTimer);
+      paint();
+    },
+    destroy() {
+      clearInterval(ticker);
+      clearTimeout(pendingTimer);
+    },
+  };
+}
+
+/** Hozir faol mavzular: kutayotgan yoki o'ynayotganlar bor (bosilsa — shu mavzuda tezkor juftlash). */
+function liveTopicsPanel() {
+  const body = h('div.live-topics');
+  const el = h('div.card.live-card',
+    h('h2.seek-title', h('span.live-dot'), h('span', 'Hozir faol mavzular')),
+    body);
+  function paint() {
+    const lobby = live.lobby;
+    if (!lobby.ready) {
+      body.replaceChildren(...[0, 1, 2].map(() => h('span.sk.sk-chip')));
+      return;
+    }
+    if (!lobby.live.length) {
+      body.replaceChildren(h('p.small.muted', 'Hozir hech qaysi mavzuda oʻyin ketmayapti. Birinchi boʻlib boshlang!'));
+      return;
+    }
+    body.replaceChildren(...lobby.live.map(([tid, name, w, p]) => h('button.live-topic', {
+      type: 'button',
+      title: `«${name}» mavzusida raqib topish`,
+      onclick: () => live.seek(tid),
+    },
+    h('span.lt-name', name),
+    h('span.lt-meta',
+      w ? h('span.lb-wait', h('span.pulse-dot'), `${w} kutmoqda`) : null,
+      p ? h('span.lb-play', icon('swords', 13), `${p} oʻynamoqda`) : null))));
+  }
+  return { el, paint };
+}
+
+function lobbyScreen(ctx) {
+  const status = h('div.lobby-status');
+  let watch = [];
+  let seekTopic = null;
+  const resubscribe = () => live.subscribeLobby({ topicId: seekTopic, watch });
+  const seeks = seeksPanel({
+    title: 'Raqib kutayotganlar',
+    onFilter: (tid) => {
+      seekTopic = tid;
+      const row = live.lobby.live.find((r) => r[0] === tid);
+      seeks.setFilter(tid, row ? row[1] : '');
+      live.lobby.ready = false;
+      seeks.paint();
+      resubscribe();
+    },
+  });
+  const liveTopics = liveTopicsPanel();
+  const browser = topicBrowser({
+    user: ctx.user,
+    variant: 'duel',
+    onPick: (t) => live.seek(t.id),
+    onWatch: (ids) => {
+      watch = ids;
+      resubscribe();
+    },
+  });
+  const el = h('section.screen.lobby',
+    h('div.page-head.lobby-head',
+      h('div',
+        h('h1', 'Duel'),
+        h('p.muted', 'Kutayotgan oʻyinchiga bir bosishda qoʻshiling yoki mavzuni tanlang — shu mavzuni tanlagan raqib bilan duel avtomatik boshlanadi.')),
+      h('button.btn.accent.lg.quick-any', { type: 'button', onclick: () => live.seek(null) }, icon('zap', 18), 'Istalgan mavzuda raqib topish')),
+    status,
+    h('div.lobby-grid', seeks.el, liveTopics.el),
+    rulesStrip(),
+    browser.el);
+
+  function paintStatus() {
+    const online = Math.max(live.lobby.online || live.presence.online || 0, live.status === 'online' ? 1 : 0);
+    fill(status,
+      h('span.live-dot'),
+      h('b', `${online} kishi onlayn`),
+      live.lobby.ready ? h('span.muted', ` · ${live.lobby.waiting} kishi raqib kutmoqda`) : null,
+      live.status !== 'online' ? h('span.badge.warn', 'serverga ulanmoqda…') : null);
+  }
+
+  function paintLobby() {
+    paintStatus();
+    seeks.paint();
+    liveTopics.paint();
+    browser.paintCounts();
+  }
+
+  live.lobby.ready = false;
+  resubscribe();
+  paintLobby();
+  const offLobby = live.on('lobby', paintLobby);
+  const offError = live.on('change', (kind) => {
+    if (kind === 'error' || kind === 'queue' || kind === 'duel:start') seeks.clearPending();
+  });
+  return {
+    el,
+    update: paintStatus,
+    reload: () => browser.reload(),
+    destroy() {
+      offLobby();
+      offError();
+      seeks.destroy();
+      browser.destroy();
+      live.unsubscribeLobby();
+    },
   };
 }
 
@@ -176,40 +308,85 @@ function inviteCard(q) {
 }
 
 function waitingScreen() {
-  const q = live.queue;
   const elapsed = h('span.mono', '0:00');
+  const expires = h('span.mono');
+  const extendBtn = h('button.btn.ghost.sm.wait-extend', {
+    type: 'button',
+    hidden: true,
+    onclick: () => live.queue && live.seek(live.queue.topicId),
+  }, icon('refresh', 15), 'Kutishni uzaytirish');
+  const pill = h('span.topic-pill');
+  const meta = h('span');
   const notice = h('div.wait-notice');
+  const inviteSlot = h('div.wait-invite');
+  const others = seeksPanel({ title: 'Yoki kutayotgan oʻyinchiga qoʻshiling', filterable: false, hideWhenEmpty: true, excludeMine: true });
   const el = h('section.screen.waiting',
     h('div.radar', h('span.radar-ring'), h('span.radar-ring.r2'), h('span.radar-ring.r3'), h('span.radar-core', icon('swords', 36))),
-    h('h1.center', q.inviteFor ? `${q.inviteFor.login} bilan duel` : 'Raqib qidirilmoqda…'),
-    h('div.center', h('span.topic-pill', icon('file', 15), q.topicName)),
-    h('p.center.muted', `${q.questionCount} ta savol · har biriga ${live.rules.questionTime} soniya · kutish: `, elapsed),
+    h('h1.center', 'Raqib qidirilmoqda…'),
+    h('div.center', pill),
+    h('p.center.muted', meta, ' · kutish: ', elapsed),
+    h('p.center.small.muted.wait-expiry', 'Raqib topilmasa, kutish ', expires, ' dan soʻng bekor qilinadi. ', extendBtn),
     notice,
-    q.inviteFor ? null : inviteCard(q),
+    inviteSlot,
+    others.el,
     h('div.center', h('button.btn.ghost', { type: 'button', onclick: () => live.leaveQueue() }, icon('x', 16), 'Bekor qilish')));
 
+  let shownCode;
   const tick = () => {
-    elapsed.textContent = fmtClock((Date.now() - (live.queue?.localSince || Date.now())) / 1000);
+    const q = live.queue;
+    if (!q) return;
+    elapsed.textContent = waitClock(q.localSince || Date.now());
+    const left = Math.max(0, ((q.expiresAt || Date.now()) - Date.now()) / 1000);
+    expires.textContent = fmtClock(left);
+    extendBtn.hidden = left > 30;
   };
-  tick();
-  const timer = setInterval(tick, 1000);
 
-  function paintNotice() {
-    const cur = live.queue;
-    if (!cur) return;
-    if (cur.inviteFor) {
-      notice.replaceChildren(cur.inviteFor.online
-        ? h('div.alert.info', h('span.spinner.sm'), h('span', `${cur.inviteFor.login} bilan ulanmoqda…`))
-        : h('div.alert.warning', icon('wifiOff', 18), h('span', `${cur.inviteFor.login} hozir aloqada emas. U saytga qaytishi bilan duel boshlanadi.`)));
-      return;
+  function paint() {
+    const q = live.queue;
+    if (!q) return;
+    pill.replaceChildren(icon(q.topicId ? 'file' : 'zap', 15), q.topicId ? q.topicName || '—' : ANY_TOPIC);
+    meta.textContent = `${q.questionCount} ta savol · har biriga ${live.rules.questionTime} soniya`;
+    if (q.code !== shownCode) {
+      shownCode = q.code;
+      inviteSlot.replaceChildren(q.code
+        ? inviteCard(q)
+        : h('div.alert.info', icon('zap', 18), h('span',
+          h('b', 'Istalgan mavzu. '),
+          'Avval siz oxirgi oʻynagan mavzularda kutayotgan raqib, boʻlmasa eng uzoq kutayotgan raqib tanlanadi. ',
+          'Hozir hech kim boʻlmasa — keyingi kelgan raqib bilan duel boshlanadi.')));
     }
-    const others = Math.max(0, (live.presence.online || 1) - 1);
-    notice.replaceChildren(others === 0
-      ? h('div.alert.warning', icon('users', 18), h('div', h('b', 'Hozir sizdan boshqa hech kim onlayn emas.'), h('br'), 'Quyidagi havolani doʻstingizga yuboring — u havolani ochishi bilan duel boshlanadi.'))
-      : h('div.alert.info', icon('users', 18), h('span', `Hozir yana ${others} kishi onlayn. Ulardan biri shu mavzuni tanlashi bilan duel boshlanadi. Doʻstingizni havola orqali ham chaqirishingiz mumkin.`)));
+    const others0 = Math.max(0, (live.lobby.ready ? live.lobby.online : live.presence.online || 1) - 1);
+    notice.replaceChildren(others0 === 0
+      ? h('div.alert.warning', icon('users', 18), h('div', h('b', 'Hozir sizdan boshqa hech kim onlayn emas.'),
+        q.code ? ' Quyidagi havolani doʻstingizga yuboring — u havolani ochishi bilan duel boshlanadi.' : ' Kimdir saytga kirib duel boshlashi bilan siz juftlanasiz.'))
+      : h('div.alert.info', icon('users', 18), h('span', `Hozir yana ${others0} kishi onlayn. `,
+        q.topicId ? 'Ulardan biri shu mavzuni yoki «istalgan mavzu»ni tanlashi bilan duel boshlanadi.' : 'Ulardan biri duel boshlashi bilan siz juftlanasiz.')));
+    tick();
   }
-  paintNotice();
-  return { el, update: paintNotice, destroy: () => clearInterval(timer) };
+
+  live.lobby.ready = false;
+  live.subscribeLobby({ topicId: null, watch: [] });
+  paint();
+  others.paint();
+  const timer = setInterval(tick, 1000);
+  const offLobby = live.on('lobby', () => {
+    others.paint();
+    paint();
+  });
+  const offError = live.on('change', (kind) => {
+    if (kind === 'error' || kind === 'duel:start') others.clearPending();
+  });
+  return {
+    el,
+    update: paint,
+    destroy() {
+      clearInterval(timer);
+      offLobby();
+      offError();
+      others.destroy();
+      live.unsubscribeLobby();
+    },
+  };
 }
 
 // ============================================================== countdown
@@ -554,7 +731,7 @@ function resultScreen(ctx) {
       h('div.vs-badge', 'VS'),
       statCol(r.opp.login, r.opp.login, r.opp, r.total, r.result === 'lose')),
     h('div.result-actions',
-      h('button.btn.primary.lg', { type: 'button', onclick: () => live.joinQueue(r.topicId) }, icon('refresh', 18), 'Yana oʻynash'),
+      h('button.btn.primary.lg', { type: 'button', onclick: () => live.seek(r.topicId) }, icon('refresh', 18), 'Yana oʻynash'),
       h('button.btn.ghost.lg', { type: 'button', onclick: () => live.clearResult() }, icon('swords', 18), 'Boshqa mavzu')),
     reviewBlock(r));
   return { el };
